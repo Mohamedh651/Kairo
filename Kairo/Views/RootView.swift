@@ -43,6 +43,7 @@ struct RootView: View {
             }
         }
         .preferredColorScheme(Theme.scheme(Theme.room))
+        .task(id: onboarded) { if onboarded { await Ads.shared.start() } }
         .task {
             #if DEBUG
             DebugSeed.run(context)

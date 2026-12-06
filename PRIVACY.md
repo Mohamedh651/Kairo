@@ -28,9 +28,18 @@ Only you, your friends, and members of your groups can see this information.
 
 Purchases are handled by Apple. Lumro never sees your payment details. Lumro checks Apple's signed receipts to give you coins and Pro.
 
+## Ads
+
+Free users see ads from Google AdMob:
+- **Coin ads** you choose to watch in the coin shop (up to 5 a day).
+- **Pop-up ads** at a few stopping points, like after you lock your plan. At most 1 every 10 minutes and 3 a day, none in your first 3 days, and never on the alarm or proof screens. Pro has no pop-up ads.
+
+To show ads, Google collects your device's advertising identifier (only if you allow tracking when asked), your approximate location from your IP address, and how you interact with ads. If you choose "Ask App Not to Track," Google shows ads that aren't personalized. You can change this anytime in Settings → Privacy & Security → Tracking. Google's policy: https://policies.google.com/technologies/ads
+
+Ads never see your plans, proof photos, check-ins, or anything you write in Lumro.
+
 ## What Lumro doesn't do
 
-- No ads, and no ad tracking
 - Your data is never sold
 - No third-party analytics
 

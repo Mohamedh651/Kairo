@@ -91,6 +91,16 @@ struct PlanView: View {
         try? context.save()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         Task { await model.refreshSchedule() }
+        showPopupSoon(model)
+    }
+}
+
+/// Lets a sheet or animation finish, then maybe shows a pop-up ad.
+@MainActor
+func showPopupSoon(_ model: AppModel, after seconds: Double = 0.8) {
+    Task { @MainActor in
+        try? await Task.sleep(for: .seconds(seconds))
+        Ads.shared.maybeShowPopup(pro: Store.shared.isPro, busy: model.adBlocked)
     }
 }
 

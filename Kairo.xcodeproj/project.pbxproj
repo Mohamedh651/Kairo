@@ -12,6 +12,7 @@
 		KA00000000000000000000A2 /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = KA00000000000000000000B2 /* FirebaseStorage */; };
 		KA00000000000000000000A3 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = KA00000000000000000000B3 /* FirebaseMessaging */; };
 		KA00000000000000000000A4 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = KA00000000000000000000B4 /* FirebaseFunctions */; };
+		KA00000000000000000000A5 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = KA00000000000000000000B5 /* GoogleMobileAds */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +37,7 @@
 				KA00000000000000000000A2 /* FirebaseStorage in Frameworks */,
 				KA00000000000000000000A3 /* FirebaseMessaging in Frameworks */,
 				KA00000000000000000000A4 /* FirebaseFunctions in Frameworks */,
+				KA00000000000000000000A5 /* GoogleMobileAds in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -83,6 +85,7 @@
 				KA00000000000000000000B2 /* FirebaseStorage */,
 				KA00000000000000000000B3 /* FirebaseMessaging */,
 				KA00000000000000000000B4 /* FirebaseFunctions */,
+				KA00000000000000000000B5 /* GoogleMobileAds */,
 			);
 			productName = Kairo;
 			productReference = KA0000000000000000000001 /* Kairo.app */;
@@ -114,6 +117,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				KA00000000000000000000F0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				KA00000000000000000000F1 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = KA0000000000000000000005 /* Products */;
@@ -203,6 +207,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 56Q33BX7GH;
 				ENABLE_PREVIEWS = YES;
+				GAD_APP_ID = "ca-app-pub-3940256099942544~1458002511";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Kairo-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Lumro;
@@ -236,6 +241,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 56Q33BX7GH;
 				ENABLE_PREVIEWS = YES;
+				GAD_APP_ID = "ca-app-pub-3940256099942544~1458002511";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Kairo-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Lumro;
@@ -292,6 +298,14 @@
 				minimumVersion = 13.2.0;
 			};
 		};
+		KA00000000000000000000F1 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.13.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -319,6 +333,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = KA00000000000000000000F0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseFunctions;
+		};
+		KA00000000000000000000B5 /* GoogleMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = KA00000000000000000000F1 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
+			productName = GoogleMobileAds;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

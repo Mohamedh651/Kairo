@@ -90,7 +90,7 @@ struct LumroView: View {
                 Image(systemName: "sparkles").font(.title3)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Lumro Pro").font(.headline)
-                    Text("1.5x coins, Pro-only looks, your own alarm sound").font(.footnote).opacity(0.75)
+                    Text("No pop-up ads, 1.5x coins, Pro-only looks, your own alarm sound").font(.footnote).opacity(0.75)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
@@ -267,10 +267,46 @@ struct ShopCard: View {
 struct CoinStoreView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @State private var ads = Ads.shared
+    @State private var watching = false
+    @State private var earned: Int?
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    HStack {
+                        Image(systemName: "play.rectangle.fill").foregroundStyle(.yellow).font(.title2)
+                        VStack(alignment: .leading) {
+                            Text("Watch an ad").font(.headline)
+                            Text(ads.rewardedLeftToday > 0
+                                 ? "\(ads.rewardedLeftToday) left today"
+                                 : "Come back tomorrow for more")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            watching = true
+                            Task {
+                                let n = await ads.showRewarded(pro: store.isPro, context: context)
+                                earned = n > 0 ? n : nil
+                                watching = false
+                            }
+                        } label: {
+                            if watching || (ads.rewardedLoading && !ads.rewardedReady) {
+                                ProgressView().tint(.black)
+                            } else {
+                                Text("+\(ads.rewardCoins(pro: store.isPro))").fontWeight(.semibold).foregroundStyle(.black)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.yellow)
+                        .disabled(!ads.rewardedReady || ads.rewardedLeftToday == 0 || watching)
+                    }
+                } footer: {
+                    if let earned { Text("+\(earned) coins added.") }
+                }
                 Section {
                     if store.coinPacks.isEmpty {
                         Text(store.loading ? "Loading…" : "Coin packs aren't available right now.")
@@ -316,6 +352,8 @@ struct ProView: View {
                         perk("sparkles", "Pro-only looks: Star clip, Aurora color, Gold hour room")
                         perk("music.note", "Use your own alarm sound")
                         perk("chart.bar.xaxis", "30-day stats")
+                        perk("nosign", "No pop-up ads")
+                        perk("play.rectangle.fill", "Double coins from coin ads")
                     }
                     if store.isPro {
                         Label("You're Pro. Thank you.", systemImage: "checkmark.seal.fill").font(.headline)
@@ -389,7 +427,7 @@ struct CelebrationView: View {
             VStack(spacing: 4) {
                 ForEach(reward.lines, id: \.self) { Text($0).font(.subheadline).foregroundStyle(.secondary) }
             }
-            PrimaryButton(title: "Keep going") { dismiss() }
+            PrimaryButton(title: "Keep going") { dismiss(); showPopupSoon(model) }
         }
         .padding(20)
         .presentationDetents([.medium, .large])

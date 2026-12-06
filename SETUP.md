@@ -63,6 +63,19 @@ For the real App Store:
 3. Add the privacy policy URL (`PRIVACY.md` on GitHub, or your own site) in App Store Connect.
 4. Consider Apple's Small Business Program: Apple takes 15% instead of 30%.
 
+## 5. Ads (Google AdMob)
+
+The app uses Google's **test** ads until you set your own IDs. Test ads are safe to tap; real ads must never be clicked by you.
+
+1. Make a free account at https://admob.google.com and add an iOS app named Lumro.
+2. Create two ad units: **Rewarded** (coin ads) and **Interstitial** (pop-ups).
+3. Put your **App ID** (`ca-app-pub-…~…`) in the `GAD_APP_ID` build setting (Kairo target → Build Settings).
+4. Put the two **ad unit IDs** (`ca-app-pub-…/…`) in `Kairo/Services/Ads.swift` → `Ads.Unit`.
+5. In AdMob → Privacy & messaging, set up the GDPR and US-states consent messages.
+6. In App Store Connect's privacy section, declare: Device ID (used for third-party advertising, linked to tracking), Coarse Location and Product Interaction (third-party advertising).
+
+Rules in the app: coin ads give 25 coins (50 for Pro), up to 5 a day. Pop-ups are capped at 1 every 10 minutes and 3 a day, none in the first 3 days, never during an alarm or proof, and never for Pro.
+
 ## Debug launch arguments (simulator only)
 
 Debug builds accept these arguments:
@@ -74,6 +87,7 @@ Debug builds accept these arguments:
 | `-skipOnboarding` | Skips the intro |
 | `-tab plan` / `groups` / `stats` | Opens on that tab |
 | `-silent` | Doesn't play the alarm sound |
+| `-noAds` | Skips the tracking prompt and ads |
 | `-tab lumro` | Opens the Lumro tab |
 | `-showReward` | Shows the coin celebration |
 | `-look look.crown` | Puts an outfit on the spirit |

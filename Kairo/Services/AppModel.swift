@@ -9,6 +9,8 @@ import UserNotifications
 final class AppModel {
     var now = Date()
     var ringingBlockID: UUID?
+    /// True while an alarm or proof screen is up: no pop-up ads then.
+    var adBlocked: Bool { ringingBlockID != nil || proofBlockID != nil }
     var proofBlockID: UUID?
     var reward: Reward?
 
