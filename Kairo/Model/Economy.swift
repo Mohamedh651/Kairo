@@ -35,16 +35,34 @@ final class FrozenDay {
 // MARK: catalog
 
 enum ShopCategory: String, CaseIterable, Identifiable {
-    case looks, colors, rooms, extras
+    case head, face, outfit, hands, feet, colors, rooms, extras
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .looks: "Looks"
+        case .head: "Head"
+        case .face: "Face"
+        case .outfit: "Outfit"
+        case .hands: "Hands"
+        case .feet: "Feet"
         case .colors: "Colors"
         case .rooms: "Rooms"
         case .extras: "Extras"
         }
     }
+    var icon: String {
+        switch self {
+        case .head: "crown"
+        case .face: "eyeglasses"
+        case .outfit: "tshirt"
+        case .hands: "hand.raised"
+        case .feet: "shoeprints.fill"
+        case .colors: "paintpalette"
+        case .rooms: "photo"
+        case .extras: "sparkles"
+        }
+    }
+    /// Slots worn by Lumro.
+    static let wearable: [ShopCategory] = [.head, .face, .outfit, .hands, .feet]
 }
 
 struct ShopItem: Identifiable, Hashable {
@@ -53,7 +71,7 @@ struct ShopItem: Identifiable, Hashable {
     let category: ShopCategory
     let price: Int
     var proOnly = false
-    /// SF Symbol for hats, or a short description for extras.
+    /// SF Symbol for extras.
     var symbol: String = ""
     var detail: String = ""
 }
@@ -63,14 +81,42 @@ enum Catalog {
     static let freezeID = "extra.freeze"
 
     static let items: [ShopItem] = [
-        // looks (worn above the spirit)
-        ShopItem(id: "look.none", name: "Nothing", category: .looks, price: 0, symbol: ""),
-        ShopItem(id: "look.headphones", name: "Headphones", category: .looks, price: 250, symbol: "headphones"),
-        ShopItem(id: "look.glasses", name: "Study glasses", category: .looks, price: 250, symbol: "eyeglasses"),
-        ShopItem(id: "look.gradcap", name: "Grad cap", category: .looks, price: 400, symbol: "graduationcap.fill"),
-        ShopItem(id: "look.crown", name: "Crown", category: .looks, price: 900, symbol: "crown.fill"),
-        ShopItem(id: "look.halo", name: "Halo", category: .looks, price: 600, symbol: "circle.dashed"),
-        ShopItem(id: "look.star", name: "Star clip", category: .looks, price: 0, proOnly: true, symbol: "star.fill"),
+        // head
+        ShopItem(id: "head.none", name: "Nothing", category: .head, price: 0),
+        ShopItem(id: "look.headphones", name: "Headphones", category: .head, price: 250),
+        ShopItem(id: "head.beanie", name: "Beanie", category: .head, price: 200),
+        ShopItem(id: "look.gradcap", name: "Grad cap", category: .head, price: 400),
+        ShopItem(id: "look.halo", name: "Halo", category: .head, price: 600),
+        ShopItem(id: "look.crown", name: "Crown", category: .head, price: 900),
+        ShopItem(id: "look.star", name: "Star clip", category: .head, price: 0, proOnly: true),
+
+        // face
+        ShopItem(id: "face.none", name: "Nothing", category: .face, price: 0),
+        ShopItem(id: "look.glasses", name: "Study glasses", category: .face, price: 250),
+        ShopItem(id: "face.shades", name: "Shades", category: .face, price: 350),
+        ShopItem(id: "face.blush", name: "Rosy cheeks", category: .face, price: 150),
+
+        // outfit
+        ShopItem(id: "outfit.none", name: "Nothing", category: .outfit, price: 0),
+        ShopItem(id: "outfit.scarf", name: "Cozy scarf", category: .outfit, price: 250),
+        ShopItem(id: "outfit.bowtie", name: "Bow tie", category: .outfit, price: 200),
+        ShopItem(id: "outfit.cape", name: "Hero cape", category: .outfit, price: 700),
+        ShopItem(id: "outfit.medal", name: "Gold medal", category: .outfit, price: 0, proOnly: true),
+
+        // hands
+        ShopItem(id: "hands.none", name: "Nothing", category: .hands, price: 0),
+        ShopItem(id: "hands.book", name: "Book", category: .hands, price: 150),
+        ShopItem(id: "hands.coffee", name: "Coffee", category: .hands, price: 150),
+        ShopItem(id: "hands.pencil", name: "Pencil", category: .hands, price: 100),
+        ShopItem(id: "hands.dumbbell", name: "Dumbbell", category: .hands, price: 300),
+        ShopItem(id: "hands.laptop", name: "Laptop", category: .hands, price: 450),
+
+        // feet
+        ShopItem(id: "feet.none", name: "Bare feet", category: .feet, price: 0),
+        ShopItem(id: "feet.sneakers", name: "Sneakers", category: .feet, price: 300),
+        ShopItem(id: "feet.boots", name: "Boots", category: .feet, price: 350),
+        ShopItem(id: "feet.slippers", name: "Fuzzy slippers", category: .feet, price: 200),
+        ShopItem(id: "feet.gold", name: "Gold kicks", category: .feet, price: 0, proOnly: true),
 
         // spirit colors
         ShopItem(id: "color.ember", name: "Ember", category: .colors, price: 0),
@@ -79,7 +125,7 @@ enum Catalog {
         ShopItem(id: "color.moss", name: "Moss", category: .colors, price: 400),
         ShopItem(id: "color.aurora", name: "Aurora", category: .colors, price: 0, proOnly: true),
 
-        // rooms (background)
+        // rooms (theme the whole app)
         ShopItem(id: "room.system", name: "Classic", category: .rooms, price: 0),
         ShopItem(id: "room.night", name: "Night", category: .rooms, price: 0),
         ShopItem(id: "room.dawn", name: "Dawn", category: .rooms, price: 200),
@@ -97,7 +143,8 @@ enum Catalog {
 
     static func item(_ id: String) -> ShopItem? { items.first { $0.id == id } }
     static func items(in c: ShopCategory) -> [ShopItem] { items.filter { $0.category == c } }
-    static let freeIDs: Set<String> = ["look.none", "color.ember", "room.system", "room.night"]
+    static let freeIDs: Set<String> = ["head.none", "face.none", "outfit.none", "hands.none", "feet.none",
+                                       "color.ember", "room.system", "room.night"]
 }
 
 // MARK: rewards
@@ -232,34 +279,75 @@ enum Wallet {
 
 // MARK: looks
 
-/// What the spirit is wearing, saved per device.
+/// What Lumro is wearing in each slot.
+struct Outfit: Equatable {
+    var head = "head.none"
+    var face = "face.none"
+    var outfit = "outfit.none"
+    var hands = "hands.none"
+    var feet = "feet.none"
+
+    static let none = Outfit()
+
+    func with(_ item: ShopItem) -> Outfit {
+        var o = self
+        switch item.category {
+        case .head: o.head = item.id
+        case .face: o.face = item.id
+        case .outfit: o.outfit = item.id
+        case .hands: o.hands = item.id
+        case .feet: o.feet = item.id
+        default: break
+        }
+        return o
+    }
+}
+
+/// What Lumro is wearing, saved per device.
 @MainActor
 @Observable
 final class Appearance {
     static let shared = Appearance()
-    var look: String { didSet { save("look", look) } }
-    var color: String { didSet { save("color", color) } }
-    var room: String { didSet { save("room", room) } }
+    var outfit: Outfit { didSet { save() } }
+    var color: String { didSet { save() } }
+    var room: String { didSet { save() } }
 
     private init() {
         let d = UserDefaults.standard
-        look = d.string(forKey: "appearance.look") ?? "look.none"
+        outfit = Outfit(
+            head: d.string(forKey: "appearance.head") ?? d.string(forKey: "appearance.look").flatMap {
+                Catalog.item($0)?.category == .head ? $0 : nil } ?? "head.none",
+            face: d.string(forKey: "appearance.face") ?? "face.none",
+            outfit: d.string(forKey: "appearance.outfit") ?? "outfit.none",
+            hands: d.string(forKey: "appearance.hands") ?? "hands.none",
+            feet: d.string(forKey: "appearance.feet") ?? "feet.none")
         color = d.string(forKey: "appearance.color") ?? "color.ember"
         room = d.string(forKey: "appearance.room") ?? "room.system"
     }
 
-    private func save(_ k: String, _ v: String) { UserDefaults.standard.set(v, forKey: "appearance.\(k)") }
+    private func save() {
+        let d = UserDefaults.standard
+        d.set(outfit.head, forKey: "appearance.head")
+        d.set(outfit.face, forKey: "appearance.face")
+        d.set(outfit.outfit, forKey: "appearance.outfit")
+        d.set(outfit.hands, forKey: "appearance.hands")
+        d.set(outfit.feet, forKey: "appearance.feet")
+        d.set(color, forKey: "appearance.color")
+        d.set(room, forKey: "appearance.room")
+    }
 
     func equip(_ item: ShopItem) {
         switch item.category {
-        case .looks: look = item.id
         case .colors: color = item.id
         case .rooms: room = item.id
         case .extras: break
+        default: outfit = outfit.with(item)
         }
     }
 
-    func isEquipped(_ item: ShopItem) -> Bool { [look, color, room].contains(item.id) }
+    func isEquipped(_ item: ShopItem) -> Bool {
+        [outfit.head, outfit.face, outfit.outfit, outfit.hands, outfit.feet, color, room].contains(item.id)
+    }
 
     static func spiritColor(_ id: String) -> Color {
         switch id {

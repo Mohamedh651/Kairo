@@ -13,7 +13,7 @@ struct LumroView: View {
     @Query private var owned: [OwnedItem]
     @Query private var frozen: [FrozenDay]
     @State private var appearance = Appearance.shared
-    @State private var category: ShopCategory = .looks
+    @State private var category: ShopCategory = .head
     @State private var showCoins = false
     @State private var showPro = false
     @State private var error: String?
@@ -32,7 +32,9 @@ struct LumroView: View {
                         Button { showCoins = true } label: { CoinPill(amount: balance) }
                             .buttonStyle(.plain)
                     }
-                    SpiritStage(level: level, mood: Mood.current(blocks: blocks, streak: streak, now: model.now))
+                    SpiritStage(level: level, mood: Mood.current(blocks: blocks, streak: streak, now: model.now), interactive: true)
+                    Text("Tap Lumro to say hi. Drag it, or hold for a spin.")
+                        .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     levelBar
                     if !store.isPro { proBanner }
                     shop
@@ -103,10 +105,24 @@ struct LumroView: View {
     private var shop: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Shop").font(.title3.bold()).padding(.top, 6)
-            Picker("Category", selection: $category) {
-                ForEach(ShopCategory.allCases) { Text($0.title).tag($0) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(ShopCategory.allCases) { c in
+                        Button {
+                            withAnimation(.snappy) { category = c }
+                        } label: {
+                            Label(c.title, systemImage: c.icon)
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .background(Capsule().fill(category == c ? Color(.label) : Theme.card))
+                                .foregroundStyle(category == c ? Color(.systemBackground) : Color.primary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20)
             }
-            .pickerStyle(.segmented)
+            .padding(.horizontal, -20)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(Catalog.items(in: category)) { item in
                     ShopCard(item: item,
@@ -151,6 +167,9 @@ struct LumroView: View {
 
 enum Mood {
     static func current(blocks: [Block], streak: StreakSummary, now: Date) -> SpiritMood {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-happy") { return .happy }
+        #endif
         let today = blocks.filter { Calendar.current.isDate($0.day, inSameDayAs: now) }
         if streak.brokenToday || today.contains(where: { $0.status(at: now) == .missed }) { return .sleepy }
         if streak.todayComplete || today.contains(where: { ($0.completedAt ?? .distantPast) > now.addingTimeInterval(-2 * 3600) }) {
@@ -188,7 +207,8 @@ struct ShopCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 preview
                     .frame(maxWidth: .infinity)
-                    .frame(height: 92)
+                    .frame(height: 104)
+                    .clipped()
                     .background(RoundedRectangle(cornerRadius: 14).fill(previewBackground))
                 Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 status
@@ -202,11 +222,13 @@ struct ShopCard: View {
 
     @ViewBuilder private var preview: some View {
         switch item.category {
-        case .looks:
-            SpiritView(level: .flame, mood: .calm, color: Appearance.spiritColor(appearance.color),
-                       look: item.id, size: 88, animated: false)
+        case .head, .face, .outfit, .hands, .feet:
+            // try it on over what Lumro already wears
+            SpiritView(level: .blaze, mood: .calm, color: Appearance.spiritColor(appearance.color),
+                       outfit: appearance.outfit.with(item), size: 96, animated: false)
         case .colors:
-            SpiritView(level: .flame, mood: .happy, color: Appearance.spiritColor(item.id), size: 88, animated: false)
+            SpiritView(level: .blaze, mood: .happy, color: Appearance.spiritColor(item.id),
+                       outfit: appearance.outfit, size: 96, animated: false)
         case .rooms:
             EmptyView()
         case .extras:
@@ -225,7 +247,7 @@ struct ShopCard: View {
             Text(freezeHeld ? "You have 1" : "\(item.price) coins")
                 .font(.caption.weight(.semibold)).foregroundStyle(freezeHeld ? .green : .secondary)
         } else if equipped {
-            Label("Wearing", systemImage: "checkmark").font(.caption.weight(.semibold))
+            Label(item.category == .rooms ? "Using" : "Wearing", systemImage: "checkmark").font(.caption.weight(.semibold))
         } else if owned {
             Text(item.category == .extras ? "Unlocked" : "Owned · tap to use").font(.caption).foregroundStyle(.secondary)
         } else if item.proOnly {
@@ -359,7 +381,7 @@ struct CelebrationView: View {
     var body: some View {
         let streak = Streaks.summary(plans: plans, blocks: blocks, frozen: Set(frozen.map(\.day)), now: model.now)
         VStack(spacing: 16) {
-            SpiritStage(level: SpiritLevel(streak: streak.current), mood: .happy, height: 230)
+            SpiritStage(level: SpiritLevel(streak: streak.current), mood: .happy, height: 230, interactive: true)
             Text("+\(reward.coins) coins")
                 .font(.system(size: 40, weight: .bold, design: .rounded))
                 .scaleEffect(shown ? 1 : 0.6)

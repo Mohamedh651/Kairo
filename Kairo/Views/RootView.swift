@@ -60,7 +60,9 @@ struct RootView: View {
             }
             debugSound = DebugSeed.has("-showSound")
             await DebugSeed.seedCalendar()
-            if let look = DebugSeed.value("-look") { Appearance.shared.look = look }
+            for id in (DebugSeed.value("-wear") ?? "").split(separator: ",") {
+                if let item = Catalog.item(String(id)) { Appearance.shared.equip(item) }
+            }
             if let room = DebugSeed.value("-room") { Appearance.shared.room = room }
             if DebugSeed.has("-showReward") {
                 model.reward = Reward(coins: 40, lines: ["Showed up · +10", "Right on time · +5", "Every block today · +25"])
