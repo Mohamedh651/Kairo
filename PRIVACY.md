@@ -8,13 +8,13 @@ Lumro helps you plan your day and show up to it. This policy explains what Lumro
 
 - Your plans, blocks, streaks, coins, and the looks you own are stored only on your device.
 - Proof photos and notes are stored only on your device unless you choose "Send proof to friends."
-- The photo check runs entirely on your phone. Photos are never uploaded for checking.
+- The photo check runs entirely on your phone with Apple's Vision. Photos are never uploaded.
 - If you turn on Calendar, Lumro reads your events on your phone to show them while you plan. Calendar events are never uploaded. If you turn on "Add my blocks to Calendar," Lumro writes your blocks to a "Lumro" calendar on your device.
 - Custom alarm sounds you import stay on your device.
 
-## Friends and groups (optional)
+## Friends and groups (not in version 1.0)
 
-If you use friends and groups, Lumro stores the following on Google Firebase:
+Version 1.0 has no accounts and sends nothing to a server. When friends and groups arrive in a later version, and only if you use them, Lumro stores the following on Google Firebase:
 
 - The first name you enter, a random friend code, and your friends list
 - Groups you create or join, and the blocks shared with them

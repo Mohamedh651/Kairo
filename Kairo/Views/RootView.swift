@@ -25,9 +25,11 @@ struct RootView: View {
                     LumroView()
                         .tabItem { Label("Lumro", systemImage: "flame") }
                         .tag(Tab.lumro)
-                    GroupsView()
-                        .tabItem { Label("Groups", systemImage: "person.2") }
-                        .tag(Tab.groups)
+                    if Features.groups {
+                        GroupsView()
+                            .tabItem { Label("Groups", systemImage: "person.2") }
+                            .tag(Tab.groups)
+                    }
                     StatsView()
                         .tabItem { Label("Stats", systemImage: "chart.bar") }
                         .tag(Tab.stats)
@@ -47,7 +49,7 @@ struct RootView: View {
             if DebugSeed.has("-skipOnboarding") { onboarded = true }
             switch DebugSeed.value("-tab") {
             case "plan": tab = .plan
-            case "groups": tab = .groups
+            case "groups": tab = Features.groups ? .groups : .today
             case "stats": tab = .stats
             case "lumro": tab = .lumro
             default: break

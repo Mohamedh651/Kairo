@@ -20,7 +20,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of what you're doing to prove you've started your block.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose a photo as proof when testing in the Simulator.</string>
+	<string>Choose a photo as proof when your camera isn't available.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSSupportsLiveActivities</key>
@@ -28,7 +28,6 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
-		<string>remote-notification</string>
 	</array>
 </dict>
 </plist>

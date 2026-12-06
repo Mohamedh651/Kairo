@@ -19,7 +19,6 @@ final class AppModel {
     @ObservationIgnored private var ticks = 0
     @ObservationIgnored private var scheduling: Task<Void, Never>?
 
-    @ObservationIgnored @AppStorage("loudMode") var loudMode = true
 
     func attach(_ context: ModelContext) {
         guard self.context == nil else { return }
@@ -47,7 +46,6 @@ final class AppModel {
             await self.syncGroupBlocks()
             await AlarmScheduler.rescheduleAll(in: context)
             self.syncCalendar()
-            self.updateArmState()
         }
         scheduling = task
         await task.value
@@ -109,7 +107,6 @@ final class AppModel {
                 Task { await Social.shared.backend?.reportStreakBroken(previous: prev) }
             }
             lastStreak = s.current
-            updateArmState()
         }
     }
 
@@ -139,15 +136,6 @@ final class AppModel {
     func stopRinging() {
         ringingBlockID = nil
         AlarmSound.shared.stopRinging()
-        updateArmState()
-    }
-
-    /// Keeps the in-app alarm alive while a block is coming up today.
-    func updateArmState() {
-        guard let context else { return }
-        let upcoming = PlanStore.alarmableBlocks(in: context, now: now)
-            .contains { $0.start.timeIntervalSince(now) < 18 * 3600 }
-        if loudMode && upcoming { AlarmSound.shared.arm() } else { AlarmSound.shared.disarm() }
     }
 
     // MARK: proof

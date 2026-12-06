@@ -121,18 +121,10 @@ struct StatsView: View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppLock.self) private var appLock
-    @AppStorage("loudMode") private var loudMode = true
     @State private var testing = false
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Loud mode", isOn: $loudMode)
-                    .onChange(of: loudMode) { _, _ in model.updateArmState() }
-            } footer: {
-                Text("Keeps Lumro running in the background so the in-app alarm can ring loudly and turn the volume up. Don't swipe Lumro away from the app switcher. System alarms and notifications still work if you do.")
-            }
-
             CalendarSettingsSection()
 
             Section("Permissions") {
@@ -158,10 +150,10 @@ struct SettingsView: View {
                 }
                 Button(testing ? "Stop test" : "Test the alarm sound", systemImage: "speaker.wave.3") {
                     testing.toggle()
-                    if testing { AlarmSound.shared.ring() } else { AlarmSound.shared.stopRinging(); model.updateArmState() }
+                    if testing { AlarmSound.shared.ring() } else { AlarmSound.shared.stopRinging() }
                 }
             } footer: {
-                Text("Plays the in-app alarm at full volume.")
+                Text("Plays your alarm sound. Turn your volume up to hear how loud it is.")
             }
 
             PurchasesSection()
@@ -174,7 +166,7 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .roomBackground()
-        .onDisappear { if testing { AlarmSound.shared.stopRinging(); model.updateArmState() } }
+        .onDisappear { if testing { AlarmSound.shared.stopRinging() } }
     }
 }
 

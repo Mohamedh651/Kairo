@@ -1,10 +1,10 @@
 import Foundation
 import AVFoundation
-import MediaPlayer
 import UIKit
 
-/// Layer 1 of the alarm: a loud in-app alarm. While armed it plays silence so
-/// iOS keeps Kairo running in the background (the same approach Alarmy uses).
+/// Layer 1 of the alarm: the in-app alarm that rings while Lumro is open.
+/// It doesn't keep the app alive or change the volume; the AlarmKit system
+/// alarm and notifications cover the times Lumro isn't open.
 @MainActor
 final class AlarmSound {
     static let shared = AlarmSound()
@@ -14,9 +14,7 @@ final class AlarmSound {
     private let player = AVAudioPlayerNode()
     private var playerAttached = false
     private let state = ToneState()
-    private(set) var isArmed = false
     private(set) var isRinging = false
-    private var volumeTimer: Timer?
     private var previewTask: Task<Void, Never>?
 
     private init() {
@@ -27,21 +25,6 @@ final class AlarmSound {
         }
     }
 
-    /// Keep the app alive quietly until a block starts.
-    func arm() {
-        guard !isArmed else { return }
-        isArmed = true
-        configureSession(ringing: false)
-        startEngine()
-    }
-
-    func disarm() {
-        guard isArmed, !isRinging else { return }
-        isArmed = false
-        engine.stop()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-
     func ring() {
         guard !isRinging else { return }
         #if DEBUG
@@ -49,15 +32,9 @@ final class AlarmSound {
         #endif
         previewTask?.cancel()
         isRinging = true
-        isArmed = true
         configureSession(ringing: true)
         startEngine()
         startTone(AlarmTones.shared.selected)
-        maxVolume()
-        volumeTimer?.invalidate()
-        volumeTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-            MainActor.assumeIsolated { AlarmSound.shared.maxVolume() }
-        }
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
     }
 
@@ -65,9 +42,7 @@ final class AlarmSound {
         guard isRinging else { return }
         isRinging = false
         stopTone()
-        volumeTimer?.invalidate()
-        volumeTimer = nil
-        configureSession(ringing: false)
+        endSession()
     }
 
     /// Plays a tone for a few seconds at the current volume.
@@ -89,7 +64,7 @@ final class AlarmSound {
         previewTask = nil
         guard !isRinging else { return }
         stopTone()
-        if isArmed { configureSession(ringing: false) } else { engine.stop() }
+        endSession()
     }
 
     // MARK: private
@@ -133,6 +108,12 @@ final class AlarmSound {
         try? s.setActive(true)
     }
 
+    /// Stops audio and lets other apps' sound resume.
+    private func endSession() {
+        engine.stop()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     private func startEngine() {
         if source == nil {
             let format = engine.outputNode.inputFormat(forBus: 0)
@@ -151,25 +132,10 @@ final class AlarmSound {
     }
 
     private func restartIfNeeded() {
-        guard isArmed else { return }
+        guard isRinging else { return }
         configureSession(ringing: isRinging)
         if !engine.isRunning { try? engine.start() }
         if isRinging && AlarmTones.shared.selected == .custom && playerAttached { player.play() }
-    }
-
-    fileprivate func maxVolume() {
-        let view = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 1, height: 1))
-        if let window = UIApplication.shared.connectedScenes
-            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
-            window.addSubview(view)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                if let slider = view.subviews.compactMap({ $0 as? UISlider }).first {
-                    slider.setValue(1, animated: false)
-                    slider.sendActions(for: .valueChanged)
-                }
-                view.removeFromSuperview()
-            }
-        }
     }
 }
 

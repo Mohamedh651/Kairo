@@ -197,9 +197,12 @@ struct ProofView: View {
         } else {
             block.photoAttempts += 1
             let left = ProofRules.photoTriesBeforeText - block.photoAttempts
+            let why = result.problem == .tooDark
+                ? "That photo is too dark to tell."
+                : "That looks more like resting than \(block.title.lowercased())."
             message = left > 0
-                ? "That doesn't look like \(block.title.lowercased()). Try again — \(left) more before you can write instead."
-                : "That still doesn't match. You can try again or write how you're starting."
+                ? "\(why) Try again — \(left) more before you can write instead."
+                : "\(why) You can try again or write how you're starting."
             UINotificationFeedbackGenerator().notificationOccurred(.error)
         }
     }

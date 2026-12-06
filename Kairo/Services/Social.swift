@@ -89,7 +89,7 @@ final class Social {
     var inbox: [String] { backend?.inbox ?? [] }
 
     private init() {
-        backend = FirebaseBackend.makeIfConfigured()
+        backend = Features.groups ? FirebaseBackend.makeIfConfigured() : nil
         backend?.onChange = { [weak self] in self?.revision += 1 }
     }
 
@@ -100,6 +100,13 @@ final class Social {
     }
 
     func group(_ id: String?) -> KGroup? { groups.first { $0.id == id } }
+}
+
+/// Features that are built but not shipped yet.
+enum Features {
+    /// Friends and groups come in a later version. They need account deletion
+    /// and Report/Block tools before Apple will approve them.
+    static let groups = false
 }
 
 /// Invite link and text.

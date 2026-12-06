@@ -14,7 +14,7 @@ struct OnboardingView: View {
         ("camera", "Prove you started",
          "Snap a photo of what you're doing. Lumro checks it on your phone. Writing how you're starting is the backup."),
         ("flame", "Keep the streak",
-         "A day counts when every block is proven. Friends see your check-ins and know if your streak breaks."),
+         "A day counts when every block is proven. Your spirit, Lumro, grows brighter with every day you show up."),
     ]
 
     var body: some View {

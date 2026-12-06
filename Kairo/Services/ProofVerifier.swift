@@ -1,69 +1,96 @@
 import Foundation
 import UIKit
+import Vision
+import CoreImage
 
 struct PhotoCheck {
+    enum Problem { case tooDark, looksLikeSlacking }
     let passed: Bool
+    /// 0–1: how strongly the photo matches the block's topic.
     let confidence: Double
-    let modelAvailable: Bool
+    let problem: Problem?
 }
 
-/// Checks that a proof photo matches the block, using on-device MobileCLIP.
+/// Checks a proof photo on the phone with Apple's Vision image classifier.
+/// It rejects photos that are too dark, or that look like a bed, couch, or TV
+/// with nothing related to the block in them. Everything else passes.
 actor ProofVerifier {
     static let shared = ProofVerifier()
 
-    private var image: CLIPImageEncoder?
-    private var text: CLIPTextEncoder?
-    private var loadFailed = false
+    /// Things that usually mean "not working on it".
+    private let slacking: Set<String> = ["bed", "bedding", "bedroom", "pillow", "sofa", "television", "screenshot", "night_sky"]
 
-    /// Scenes that usually mean "not working on it".
-    private let distractors = [
-        "a photo of a bed", "a photo of a pillow and blanket", "a photo of a ceiling",
-        "a photo of a floor", "a photo of a blank wall", "a very dark photo",
-        "a photo of a TV screen", "a blurry photo of nothing", "a photo of a person lying in bed",
+    /// Block-title words → things Vision might see when you're doing it.
+    private let topics: [(words: [String], labels: Set<String>)] = [
+        (["study", "homework", "hw", "class", "lecture", "exam", "test", "math", "notes", "essay", "write",
+          "writing", "code", "coding", "work", "project", "assignment", "lab", "dsa", "alg", "school"],
+         ["book", "bookshelf", "document", "desk", "computer", "computer_keyboard", "computer_monitor",
+          "computer_mouse", "laptop", "pen", "whiteboard", "classroom", "office_supplies", "newspaper"]),
+        (["read", "reading", "book", "pages"], ["book", "bookshelf", "document", "newspaper"]),
+        (["gym", "workout", "lift", "lifting", "exercise", "run", "running", "fitness", "train", "cardio", "yoga"],
+         ["dumbbell", "sports_equipment", "sport", "treadmill", "shoes", "gymnastics", "weight_scale"]),
+        (["clean", "cleaning", "chores", "laundry", "dishes", "tidy", "room"],
+         ["broom", "vacuum", "laundry_machine", "kitchen_sink", "dishwasher", "kitchen", "kitchen_room"]),
+        (["cook", "cooking", "meal", "lunch", "dinner", "breakfast", "prep"],
+         ["kitchen", "kitchen_countertop", "kitchen_oven", "kitchen_room", "food", "cookware", "pot_cooking"]),
+        (["music", "practice", "guitar", "piano", "sing", "band"], ["guitar", "piano", "musical_instrument", "music"]),
     ]
 
-    func preload() { load() }
+    private let ciContext = CIContext(options: [.workingColorSpace: NSNull()])
 
-    func check(_ uiImage: UIImage, against title: String) -> PhotoCheck {
-        load()
-        guard let image, let text, let cg = uiImage.normalizedCGImage() else {
-            return PhotoCheck(passed: true, confidence: 0, modelAvailable: false)
+    func preload() {}
+
+    func check(_ image: UIImage, against title: String) -> PhotoCheck {
+        guard let cg = image.normalizedCGImage() else {
+            return PhotoCheck(passed: true, confidence: 0, problem: nil)
         }
+        if brightness(of: cg) < 0.07 {
+            return PhotoCheck(passed: false, confidence: 0, problem: .tooDark)
+        }
+
+        let request = VNClassifyImageRequest()
         do {
-            let img = try image.embed(cgImage: cg)
-            let targets = ["a photo of \(title)", "a photo of someone \(title.lowercased())"]
-            let prompts = targets + distractors
-            let sims = try prompts.map { p -> Double in
-                let t = try text.embed(query: p)
-                return Double(zip(img, t).reduce(0) { $0 + $1.0 * $1.1 })
-            }
-            // softmax with CLIP's usual temperature
-            let logits = sims.map { $0 * 100 }
-            let m = logits.max() ?? 0
-            let exps = logits.map { exp($0 - m) }
-            let sum = exps.reduce(0, +)
-            let targetProb = exps.prefix(targets.count).reduce(0, +) / sum
-            let bestIsTarget = (sims.firstIndex(of: sims.max() ?? 0) ?? 99) < targets.count
-            return PhotoCheck(passed: bestIsTarget || targetProb >= 0.3, confidence: targetProb, modelAvailable: true)
+            try VNImageRequestHandler(cgImage: cg).perform([request])
         } catch {
-            return PhotoCheck(passed: true, confidence: 0, modelAvailable: false)
+            return PhotoCheck(passed: true, confidence: 0, problem: nil)
         }
+        let seen = Dictionary((request.results ?? []).map { ($0.identifier, Double($0.confidence)) },
+                              uniquingKeysWith: max)
+
+        let expected = expectedLabels(for: title)
+        let topicScore = expected.map { seen[$0] ?? 0 }.max() ?? 0
+        let slackScore = slacking.map { seen[$0] ?? 0 }.max() ?? 0
+
+        if slackScore >= 0.35 && topicScore < 0.1 {
+            return PhotoCheck(passed: false, confidence: topicScore, problem: .looksLikeSlacking)
+        }
+        return PhotoCheck(passed: true, confidence: topicScore, problem: nil)
     }
 
-    private func load() {
-        guard image == nil, !loadFailed else { return }
-        do {
-            image = try CLIPImageEncoder()
-            text = try CLIPTextEncoder()
-        } catch {
-            loadFailed = true
-            print("Lumro: CLIP unavailable: \(error)")
-        }
+    /// Labels that fit the block title, plus any label named in the title itself.
+    private func expectedLabels(for title: String) -> Set<String> {
+        let words = Set(title.lowercased().split { !$0.isLetter }.map(String.init))
+        var out = Set<String>()
+        for t in topics where !words.isDisjoint(with: t.words) { out.formUnion(t.labels) }
+        out.formUnion(words.filter { $0.count > 2 })
+        return out
+    }
+
+    /// Average brightness, 0 (black) to 1 (white).
+    private func brightness(of cg: CGImage) -> Double {
+        let input = CIImage(cgImage: cg)
+        guard let filter = CIFilter(name: "CIAreaAverage",
+                                    parameters: [kCIInputImageKey: input, kCIInputExtentKey: CIVector(cgRect: input.extent)]),
+              let output = filter.outputImage else { return 1 }
+        var px = [UInt8](repeating: 0, count: 4)
+        ciContext.render(output, toBitmap: &px, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                         format: .RGBA8, colorSpace: nil)
+        return (0.299 * Double(px[0]) + 0.587 * Double(px[1]) + 0.114 * Double(px[2])) / 255
     }
 }
 
 extension UIImage {
-    /// Applies the photo's orientation so CLIP sees it upright.
+    /// Applies the photo's orientation so the classifier sees it upright.
     nonisolated func normalizedCGImage() -> CGImage? {
         if imageOrientation == .up, let cg = cgImage { return cg }
         let r = UIGraphicsImageRenderer(size: size)

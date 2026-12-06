@@ -2,18 +2,16 @@
 
 ## 1. Run the app (solo features)
 
-1. Download the AI models (about 190 MB):
-   ```bash
-   ./Scripts/download_models.sh
-   ```
-2. Open `Kairo.xcodeproj` in Xcode 27 or later.
-3. Pick your iPhone or a simulator and press Run.
+1. Open `Kairo.xcodeproj` in Xcode 27 or later.
+2. Pick your iPhone or a simulator and press Run.
 
 Planning, the alarm, photo and text proof, streaks, and stats all work at this point.
 
 Test the alarm on a real iPhone. The simulator can't fully reproduce AlarmKit, background audio, or the camera. In the simulator, the proof screen opens the photo library instead of the camera.
 
-## 2. Friends and groups (Firebase)
+## 2. Friends and groups (Firebase, off in version 1.0)
+
+Groups are turned off with `Features.groups = false` in `Kairo/Services/Social.swift`. Before turning them on, add in-app account deletion and Report/Block tools, which Apple requires for apps with accounts and shared content.
 
 The Firebase code is in `Lumro/Services/FirebaseBackend.swift`. It turns on automatically once the Firebase package is linked and a config file is in the app. Until then, the Groups tab shows a "coming soon" card.
 
