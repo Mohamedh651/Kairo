@@ -156,3 +156,69 @@ struct CameraPicker: UIViewControllerRepresentable {
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
     }
 }
+
+/// Screen header: small date eyebrow, big title, live subtitle, trailing controls.
+struct ScreenHeader<Trailing: View>: View {
+    let eyebrow: String
+    let title: String
+    var subtitle: String?
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(eyebrow.uppercased())
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(.secondary)
+                Text(title)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                }
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) { trailing() }
+                .padding(.bottom, subtitle == nil ? 6 : 24)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+}
+
+extension ScreenHeader where Trailing == EmptyView {
+    init(eyebrow: String, title: String, subtitle: String? = nil) {
+        self.init(eyebrow: eyebrow, title: title, subtitle: subtitle) { EmptyView() }
+    }
+}
+
+/// Round icon button used in headers.
+struct HeaderIcon: View {
+    let systemName: String
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.primary)
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(Color(.secondarySystemBackground)))
+    }
+}
+
+enum DateText {
+    /// "Sunday, Dec 6"
+    static func eyebrow(_ d: Date) -> String {
+        d.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+    }
+
+    static func hours(_ seconds: TimeInterval) -> String {
+        let h = seconds / 3600
+        if h < 1 { return "\(Int(seconds / 60)) min" }
+        return h == h.rounded() ? "\(Int(h)) hr" : String(format: "%.1f hr", h)
+    }
+}

@@ -15,10 +15,12 @@ struct GroupsView: View {
                 if !social.isAvailable {
                     ScrollView {
                         VStack(spacing: 16) {
+                            groupsHeader
                             inviteCard(code: nil)
                             explainer
                         }
-                        .padding(20)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 20)
                     }
                 } else if social.me == nil {
                     signIn
@@ -27,10 +29,21 @@ struct GroupsView: View {
                 }
             }
             .navigationTitle("Groups")
+            .toolbar(social.me == nil && social.isAvailable ? .visible : .hidden, for: .navigationBar)
             .sheet(item: $sheet) { kind in
                 NavigationStack { CodeEntrySheet(kind: kind) }.presentationDetents([.medium])
             }
         }
+    }
+
+    private var groupsHeader: some View {
+        ScreenHeader(eyebrow: "Accountability", title: "Groups", subtitle: groupsSummary)
+    }
+
+    private var groupsSummary: String {
+        guard social.isAvailable, social.me != nil else { return "Better together" }
+        let g = social.groups.count, f = social.friends.count
+        return "\(g) \(g == 1 ? "group" : "groups") · \(f) \(f == 1 ? "friend" : "friends")"
     }
 
     /// Invite friends; includes your code once you're signed in.
@@ -102,6 +115,7 @@ struct GroupsView: View {
     private var content: some View {
         List {
             Section {
+                groupsHeader.padding(.horizontal, 4)
                 inviteCard(code: social.me?.code)
             }
             .listRowInsets(EdgeInsets())

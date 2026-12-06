@@ -19,6 +19,10 @@ struct StatsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    ScreenHeader(eyebrow: "Your progress", title: "Stats", subtitle: "\(rate)% show-up rate") {
+                        NavigationLink { SettingsView() } label: { HeaderIcon(systemName: "gearshape") }
+                            .accessibilityLabel("Settings")
+                    }
                     streakCard
                     HStack(spacing: 12) {
                         metric("Longest streak", "\(streak.longest)", "days")
@@ -30,15 +34,10 @@ struct StatsView: View {
                     }
                     chart
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
             }
-            .navigationTitle("Stats")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Settings")
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

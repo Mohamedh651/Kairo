@@ -38,16 +38,7 @@ struct TodayView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)
             }
-            .toolbar {
-                if plan?.isLocked == true {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button("Emergency edit", systemImage: "exclamationmark.triangle") { confirmEmergency = true }
-                                .disabled(plan?.emergencyEditUsed == true)
-                        } label: { Image(systemName: "ellipsis.circle") }
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog("Use today's emergency edit?", isPresented: $confirmEmergency, titleVisibility: .visible) {
                 Button("Edit today's plan") { emergencyOpen = true }
             } message: {
@@ -63,15 +54,25 @@ struct TodayView: View {
     // MARK: sections
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Format.dayTitle(now)).font(.subheadline).foregroundStyle(.secondary)
-                Text("Today").font(.largeTitle.bold())
+        ScreenHeader(eyebrow: DateText.eyebrow(now), title: "Today", subtitle: summary) {
+            StreakBadge(days: streak.current)
+            if plan?.isLocked == true {
+                Menu {
+                    Button("Emergency edit", systemImage: "exclamationmark.triangle") { confirmEmergency = true }
+                        .disabled(plan?.emergencyEditUsed == true)
+                } label: { HeaderIcon(systemName: "ellipsis") }
+                .accessibilityLabel("More")
             }
-            Spacer()
-            StreakBadge(days: streak.current).padding(.top, 8)
         }
-        .padding(.top, 8)
+    }
+
+    private var summary: String {
+        guard plan?.isLocked == true, !blocks.isEmpty else { return "Nothing planned" }
+        let left = blocks.filter { [.active, .upcoming].contains($0.status(at: now)) }.count
+        let missed = blocks.filter { $0.status(at: now) == .missed }.count
+        if left == 0 { return missed == 0 ? "Every block done" : "\(blocks.count - missed) of \(blocks.count) done" }
+        let secs = blocks.reduce(0.0) { $0 + $1.end.timeIntervalSince($1.start) }
+        return "\(left) left · \(DateText.hours(secs)) planned"
     }
 
     @ViewBuilder private var nextCard: some View {

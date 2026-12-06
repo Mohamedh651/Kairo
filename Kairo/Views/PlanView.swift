@@ -19,12 +19,37 @@ struct PlanView: View {
                 if locked {
                     lockedView
                 } else {
-                    DayEditor(day: tomorrow, emergency: false)
+                    DayEditor(day: tomorrow, emergency: false, header: AnyView(header))
                         .safeAreaInset(edge: .bottom) { lockBar }
                 }
             }
-            .navigationTitle("Plan tomorrow")
+            .toolbar(.hidden, for: .navigationBar)
         }
+    }
+
+    private var header: some View {
+        ScreenHeader(eyebrow: DateText.eyebrow(tomorrow), title: "Tomorrow", subtitle: summary) {
+            HStack(spacing: 5) {
+                Image(systemName: locked ? "lock.fill" : "clock")
+                Text(locked ? "Locked" : "Locks in \(timeLeft)")
+            }
+            .font(.footnote.weight(.semibold))
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .background(Capsule().fill(locked ? Color.green.opacity(0.15) : Color(.tertiarySystemFill)))
+            .foregroundStyle(locked ? Color.green : Color.primary)
+        }
+    }
+
+    private var summary: String {
+        guard !blocks.isEmpty else { return "Nothing planned yet" }
+        let secs = blocks.reduce(0.0) { $0 + $1.end.timeIntervalSince($1.start) }
+        return "\(blocks.count) \(blocks.count == 1 ? "block" : "blocks") · \(DateText.hours(secs)) planned"
+    }
+
+    private var timeLeft: String {
+        let s = max(0, Int(tomorrow.timeIntervalSince(model.now)))
+        let h = s / 3600, m = (s % 3600) / 60
+        return h > 0 ? "\(h)h \(m)m" : "\(m)m"
     }
 
     private var lockBar: some View {
@@ -46,19 +71,16 @@ struct PlanView: View {
     private var lockedView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    Image(systemName: "lock.fill").font(.title3)
-                    VStack(alignment: .leading) {
-                        Text("Locked for \(Format.dayTitle(tomorrow))").font(.headline)
-                        Text("Alarms are set. Get some sleep.").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemBackground)))
+                header
+                Label("Alarms are set. Get some sleep.", systemImage: "moon.zzz")
+                    .font(.subheadline.weight(.medium))
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
                 ForEach(blocks) { BlockRow(block: $0, now: model.now) }
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
         }
     }
 
@@ -75,6 +97,7 @@ struct PlanView: View {
 struct DayEditor: View {
     let day: Date
     let emergency: Bool
+    var header: AnyView?
     @Environment(AppModel.self) private var model
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -90,9 +113,12 @@ struct DayEditor: View {
 
     var body: some View {
         List {
-            Section {
-                Text(Format.dayTitle(day)).font(.subheadline).foregroundStyle(.secondary)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0))
+            if let header {
+                Section {
+                    header
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                }
             }
             Section {
                 ForEach(blocks) { b in
@@ -117,6 +143,8 @@ struct DayEditor: View {
                 }
             }
         }
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, header == nil ? 16 : 0, for: .scrollContent)
         .toolbar {
             if emergency {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
