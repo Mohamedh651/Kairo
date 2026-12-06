@@ -15,9 +15,7 @@ struct GroupsView: View {
                 if !social.isAvailable {
                     ScrollView {
                         VStack(spacing: 16) {
-                            EmptyCard(icon: "person.2",
-                                      title: "Friends and groups are coming",
-                                      message: "Do blocks together, see who showed up, and nudge friends who haven't. This turns on once Kairo's online service is connected.")
+                            inviteCard(code: nil)
                             explainer
                         }
                         .padding(20)
@@ -33,6 +31,28 @@ struct GroupsView: View {
                 NavigationStack { CodeEntrySheet(kind: kind) }.presentationDetents([.medium])
             }
         }
+    }
+
+    /// Invite friends; includes your code once you're signed in.
+    private func inviteCard(code: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: "person.2.fill").font(.title2)
+            Text("Do blocks together").font(.title2.bold())
+            Text("Keep each other accountable.").font(.body).opacity(0.75)
+            ShareLink(item: Invite.url, message: Text(Invite.message(code: code))) {
+                Label("Invite friends", systemImage: "square.and.arrow.up")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Color(.systemBackground)))
+                    .foregroundStyle(Color(.label))
+            }
+            .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 22).fill(Color(.label)))
+        .foregroundStyle(Color(.systemBackground))
     }
 
     private var explainer: some View {
@@ -81,6 +101,11 @@ struct GroupsView: View {
 
     private var content: some View {
         List {
+            Section {
+                inviteCard(code: social.me?.code)
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
             if let me = social.me {
                 Section {
                     HStack {
