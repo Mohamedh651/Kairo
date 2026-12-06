@@ -14,3 +14,6 @@ xcuserdata/
 # Firebase config is per-project and private
 GoogleService-Info.plist
 firebase/functions/node_modules/
+
+# local Firebase CLI
+firebase/.tools/

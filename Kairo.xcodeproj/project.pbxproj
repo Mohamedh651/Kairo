@@ -6,6 +6,14 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		KA00000000000000000000A0 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = KA00000000000000000000B0 /* FirebaseAuth */; };
+		KA00000000000000000000A1 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = KA00000000000000000000B1 /* FirebaseFirestore */; };
+		KA00000000000000000000A2 /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = KA00000000000000000000B2 /* FirebaseStorage */; };
+		KA00000000000000000000A3 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = KA00000000000000000000B3 /* FirebaseMessaging */; };
+		KA00000000000000000000A4 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = KA00000000000000000000B4 /* FirebaseFunctions */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		KA0000000000000000000001 /* Kairo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kairo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +31,11 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				KA00000000000000000000A0 /* FirebaseAuth in Frameworks */,
+				KA00000000000000000000A1 /* FirebaseFirestore in Frameworks */,
+				KA00000000000000000000A2 /* FirebaseStorage in Frameworks */,
+				KA00000000000000000000A3 /* FirebaseMessaging in Frameworks */,
+				KA00000000000000000000A4 /* FirebaseFunctions in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +78,11 @@
 			);
 			name = Kairo;
 			packageProductDependencies = (
+				KA00000000000000000000B0 /* FirebaseAuth */,
+				KA00000000000000000000B1 /* FirebaseFirestore */,
+				KA00000000000000000000B2 /* FirebaseStorage */,
+				KA00000000000000000000B3 /* FirebaseMessaging */,
+				KA00000000000000000000B4 /* FirebaseFunctions */,
 			);
 			productName = Kairo;
 			productReference = KA0000000000000000000001 /* Kairo.app */;
@@ -95,6 +113,7 @@
 			mainGroup = KA0000000000000000000004;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				KA00000000000000000000F0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = KA0000000000000000000005 /* Products */;
@@ -263,6 +282,45 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		KA00000000000000000000F0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		KA00000000000000000000B0 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = KA00000000000000000000F0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		KA00000000000000000000B1 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = KA00000000000000000000F0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
+		KA00000000000000000000B2 /* FirebaseStorage */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = KA00000000000000000000F0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseStorage;
+		};
+		KA00000000000000000000B3 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = KA00000000000000000000F0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
+		};
+		KA00000000000000000000B4 /* FirebaseFunctions */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = KA00000000000000000000F0 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFunctions;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = KA000000000000000000000A /* Project object */;
 }

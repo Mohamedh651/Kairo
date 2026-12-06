@@ -13,7 +13,7 @@ Lumro is also your companion: a small glowing spirit that grows brighter every t
 3. **Prove it.** Take a photo of what you're doing. Apple's on-device Vision checks it, so a dark photo or a picture of your bed won't pass for "Study." If three photos fail, you can write a couple of sentences about how you're starting.
 4. **Lock other apps.** Each block can keep a few apps open, like Notes and Safari for studying, and block the rest until the block ends.
 5. **Keep the streak.** A day counts only when every block was proven.
-6. **Coming later: do it together.** Groups that share blocks, see each other's check-ins, keep a group streak, and nudge friends. The code is built (Firebase backend, security rules, Cloud Functions) and turned off for version 1.0 with `Features.groups`.
+6. **Do it together.** Groups share blocks, see each other's check-ins (✓ or ✗), keep a group streak, and nudge friends. Photos and text are shared only if you choose. You can report or block anyone, and delete your account in the app. See the [Community Rules](COMMUNITY.md).
 
 ## Lumro, coins, and the shop
 

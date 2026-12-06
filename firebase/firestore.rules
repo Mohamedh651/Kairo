@@ -27,7 +27,9 @@ service cloud.firestore {
 
       // push token: only you
       match /private/{doc} {
-        allow read, write: if signedIn() && me() == uid;
+        allow read: if signedIn() && me() == uid;
+        // the server manages your blocks list
+        allow write: if signedIn() && me() == uid && doc != 'blocks';
       }
 
       // notifications: you read yours; friends can leave you short messages
@@ -64,7 +66,9 @@ service cloud.firestore {
         allow create, update: if isMember(gid)
           && request.resource.data.createdBy == me()
           && request.resource.data.title is string && request.resource.data.title.size() <= 80
-          && request.resource.data.end > request.resource.data.start;
+          && request.resource.data.end > request.resource.data.start
+          // optional: the one member doing it
+          && (!('assignee' in request.resource.data) || request.resource.data.assignee in groupDoc(gid).data.members);
         allow delete: if isMember(gid) && resource.data.createdBy == me();
       }
 
@@ -79,6 +83,11 @@ service cloud.firestore {
               || request.resource.data.photoURL.matches('https://firebasestorage[.]googleapis[.]com/.*'));
         allow delete: if false;
       }
+    }
+
+    // reports: written and read only by the server and the developer
+    match /reports/{id} {
+      allow read, write: if false;
     }
 
     // server-only bookkeeping (nudge cooldowns)

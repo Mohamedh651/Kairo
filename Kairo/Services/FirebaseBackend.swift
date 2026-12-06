@@ -30,7 +30,7 @@ final class KairoAppCheckFactory: NSObject, AppCheckProviderFactory {
 ///   users/{uid}/private/push         fcmToken                (only you)
 ///   users/{uid}/inbox/{id}           text, time, from        (Cloud Function pushes these)
 ///   groups/{gid}                     name, code, members[], memberNames{}, streak
-///   groups/{gid}/blocks/{key}        title, start, end, day, createdBy
+///   groups/{gid}/blocks/{key}        title, start, end, day, createdBy, assignee?
 ///   groups/{gid}/checkins/{key_uid}  blockKey, title, start, uid, name, time, kind, missed, text?, photoURL?
 @MainActor
 final class FirebaseBackend: SocialBackend {
@@ -39,9 +39,12 @@ final class FirebaseBackend: SocialBackend {
     private(set) var friends: [Member] = []
     private(set) var groups: [KGroup] = []
     private(set) var inbox: [String] = []
+    private(set) var blocked: Set<String> = []
     private var feeds: [String: [CheckIn]] = [:]
     private var listeners: [ListenerRegistration] = []
     private var feedListeners: [String: ListenerRegistration] = [:]
+    private var groupBlocksByID: [String: [RemoteBlock]] = [:]
+    private var blockListeners: [String: ListenerRegistration] = [:]
 
     private lazy var db = Firestore.firestore()
     private lazy var functions = Functions.functions()
@@ -49,7 +52,8 @@ final class FirebaseBackend: SocialBackend {
     static func makeIfConfigured() -> SocialBackend? {
         guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else { return nil }
         if FirebaseApp.app() == nil {
-            #if canImport(FirebaseAppCheck)
+            // App Check in release builds only, so testing isn't slowed by debug-token checks
+            #if canImport(FirebaseAppCheck) && !DEBUG
             AppCheck.setAppCheckProviderFactory(KairoAppCheckFactory())
             #endif
             FirebaseApp.configure()
@@ -60,10 +64,22 @@ final class FirebaseBackend: SocialBackend {
     // MARK: lifecycle
 
     func start() async {
-        guard let uid = Auth.auth().currentUser?.uid else { return }
+        // wait for Firebase to restore the saved login
+        let uid: String? = await withCheckedContinuation { cont in
+            var done = false
+            var handle: AuthStateDidChangeListenerHandle?
+            handle = Auth.auth().addStateDidChangeListener { _, user in
+                guard !done else { return }
+                done = true
+                if let handle { Auth.auth().removeStateDidChangeListener(handle) }
+                cont.resume(returning: user?.uid)
+            }
+        }
+        print("Lumro: restored login: \(uid != nil)")
+        guard let uid else { return }
         await loadMe(uid: uid)
         listen(uid: uid)
-        if let token = try? await Messaging.messaging().token() {
+        if let token = Messaging.messaging().fcmToken {
             try? await db.collection("users").document(uid).collection("private").document("push")
                 .setData(["fcmToken": token], merge: true)
         }
@@ -85,7 +101,12 @@ final class FirebaseBackend: SocialBackend {
     }
 
     private func loadMe(uid: String) async {
-        guard let doc = try? await db.collection("users").document(uid).getDocument(), let d = doc.data() else { return }
+        let doc: DocumentSnapshot
+        do { doc = try await db.collection("users").document(uid).getDocument() } catch {
+            print("Lumro: profile load failed: \(error.localizedDescription)")
+            return
+        }
+        guard let d = doc.data() else { print("Lumro: no profile yet"); return }
         me = Member(id: uid, name: d["name"] as? String ?? "You", code: d["code"] as? String ?? "")
         changed()
     }
@@ -103,6 +124,12 @@ final class FirebaseBackend: SocialBackend {
             .addSnapshotListener { [weak self] snap, _ in
                 let docs = snap?.documents ?? []
                 Task { @MainActor in self?.applyGroups(docs) }
+            })
+
+        listeners.append(db.collection("users").document(uid).collection("private").document("blocks")
+            .addSnapshotListener { [weak self] snap, _ in
+                let ids = snap?.data()?["ids"] as? [String] ?? []
+                Task { @MainActor in self?.blocked = Set(ids); self?.changed() }
             })
 
         listeners.append(db.collection("users").document(uid).collection("inbox")
@@ -144,8 +171,31 @@ final class FirebaseBackend: SocialBackend {
                     Task { @MainActor in self?.applyFeed(groupID: g.id, docs) }
                 }
         }
+        for g in groups where blockListeners[g.id] == nil {
+            let since = Calendar.current.startOfDay(for: Calendar.current.date(byAdding: .day, value: -2, to: .now)!)
+            let name = g.name
+            blockListeners[g.id] = db.collection("groups").document(g.id).collection("blocks")
+                .whereField("day", isGreaterThanOrEqualTo: Timestamp(date: since))
+                .addSnapshotListener { [weak self] snap, _ in
+                    let docs = snap?.documents ?? []
+                    Task { @MainActor in
+                        self?.groupBlocksByID[g.id] = docs.compactMap { Self.remoteBlock($0, groupID: g.id, groupName: name) }
+                        self?.changed()
+                    }
+                }
+        }
         changed()
     }
+
+    nonisolated private static func remoteBlock(_ doc: QueryDocumentSnapshot, groupID: String, groupName: String) -> RemoteBlock? {
+        let d = doc.data()
+        guard let s = (d["start"] as? Timestamp)?.dateValue(), let e = (d["end"] as? Timestamp)?.dateValue() else { return nil }
+        return RemoteBlock(key: doc.documentID, groupID: groupID, groupName: groupName,
+                           title: d["title"] as? String ?? "Group block", start: s, end: e,
+                           assignee: d["assignee"] as? String)
+    }
+
+    func blocks(for groupID: String) -> [RemoteBlock] { groupBlocksByID[groupID] ?? [] }
 
     private func applyFeed(groupID: String, _ docs: [QueryDocumentSnapshot]) {
         feeds[groupID] = docs.map { doc in
@@ -199,10 +249,12 @@ final class FirebaseBackend: SocialBackend {
 
     func publishGroupBlock(_ b: RemoteBlock) async throws {
         guard let me else { throw SocialError.notSignedIn }
-        try await db.collection("groups").document(b.groupID).collection("blocks").document(b.key).setData([
+        var data: [String: Any] = [
             "title": b.title, "start": Timestamp(date: b.start), "end": Timestamp(date: b.end),
             "day": Timestamp(date: Calendar.current.startOfDay(for: b.start)), "createdBy": me.id,
-        ])
+        ]
+        if let a = b.assignee { data["assignee"] = a }
+        try await db.collection("groups").document(b.groupID).collection("blocks").document(b.key).setData(data)
     }
 
     func groupBlocks(for day: Date) async -> [RemoteBlock] {
@@ -211,12 +263,7 @@ final class FirebaseBackend: SocialBackend {
         for g in groups {
             guard let snap = try? await db.collection("groups").document(g.id).collection("blocks")
                 .whereField("day", isEqualTo: Timestamp(date: start)).getDocuments() else { continue }
-            for doc in snap.documents {
-                let d = doc.data()
-                guard let s = (d["start"] as? Timestamp)?.dateValue(), let e = (d["end"] as? Timestamp)?.dateValue() else { continue }
-                out.append(RemoteBlock(key: doc.documentID, groupID: g.id, groupName: g.name,
-                                       title: d["title"] as? String ?? "Group block", start: s, end: e))
-            }
+            out += snap.documents.compactMap { Self.remoteBlock($0, groupID: g.id, groupName: g.name) }
         }
         return out
     }
@@ -229,7 +276,7 @@ final class FirebaseBackend: SocialBackend {
             "time": Timestamp(date: block.completedAt ?? .now), "kind": kind.rawValue, "missed": false,
         ]
         if share {
-            if let text = block.proofText { data["text"] = String(text.prefix(1000)) }
+            if let text = block.proofText, ContentFilter.isClean(text) { data["text"] = String(text.prefix(1000)) }
             if let img = block.proofImage {
                 let ref = Storage.storage().reference().child("proofs/\(me.id)/\(block.id.uuidString).jpg")
                 let meta = StorageMetadata()
@@ -276,6 +323,51 @@ final class FirebaseBackend: SocialBackend {
         try await db.collection("users").document(uid).collection("inbox").addDocument(data: [
             "text": String(text.prefix(200)), "time": FieldValue.serverTimestamp(), "from": me?.id ?? "",
         ])
+    }
+
+    // MARK: safety
+
+    func block(userID: String) async throws {
+        guard me != nil else { throw SocialError.notSignedIn }
+        blocked.insert(userID)
+        changed()
+        try await callServer("blockUser", ["userID": userID])
+    }
+
+    func unblock(userID: String) async throws {
+        guard me != nil else { throw SocialError.notSignedIn }
+        blocked.remove(userID)
+        changed()
+        try await callServer("unblockUser", ["userID": userID])
+    }
+
+    func report(_ r: ContentReport) async throws {
+        guard me != nil else { throw SocialError.notSignedIn }
+        var data: [String: Any] = ["userID": r.userID, "reason": r.reason.rawValue, "note": r.note]
+        if let g = r.groupID { data["groupID"] = g }
+        if let c = r.checkInID { data["checkInID"] = c }
+        try await callServer("report", data)
+    }
+
+    /// Deletes everything about you on the server, then signs out.
+    func deleteAccount() async throws {
+        guard me != nil else { throw SocialError.notSignedIn }
+        try await callServer("deleteAccount", [:])
+        listeners.forEach { $0.remove() }
+        listeners = []
+        feedListeners.values.forEach { $0.remove() }
+        feedListeners = [:]
+        blockListeners.values.forEach { $0.remove() }
+        blockListeners = [:]
+        groupBlocksByID = [:]
+        try? Auth.auth().signOut()
+        me = nil
+        friends = []
+        groups = []
+        inbox = []
+        blocked = []
+        feeds = [:]
+        changed()
     }
 
     /// Calls a Cloud Function; its error message is shown to the user.

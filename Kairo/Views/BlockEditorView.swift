@@ -22,6 +22,7 @@ struct BlockEditorView: View {
     @State private var lockApps = false
     @State private var pickingApps = false
     @State private var groupID: String?
+    @State private var assignee: String?   // nil = everyone
     @State private var error: String?
     @State private var saving = false
 
@@ -104,9 +105,16 @@ struct BlockEditorView: View {
                         Text("Just me").tag(String?.none)
                         ForEach(social.groups) { g in Text(g.name).tag(Optional(g.id)) }
                     }
+                    if let g = social.group(groupID) {
+                        Picker("Who's doing it", selection: $assignee) {
+                            Text("Everyone").tag(String?.none)
+                            ForEach(members(of: g), id: \.id) { m in Text(m.name).tag(Optional(m.id)) }
+                        }
+                    }
                 } footer: {
-                    if groupID != nil { Text("This block is added to everyone's plan. The group streak continues only if everyone proves it.") }
+                    if groupID != nil { Text(groupFooter) }
                 }
+                .onChange(of: groupID) { assignee = nil }
             }
 
             if let error {
@@ -148,6 +156,27 @@ struct BlockEditorView: View {
         return c
     }
 
+    /// Group members, you first, without anyone you blocked.
+    private func members(of g: KGroup) -> [(id: String, name: String)] {
+        let me = social.me?.id
+        return g.memberIDs.filter { !social.blocked.contains($0) }
+            .map { (id: $0, name: $0 == me ? "Me" : g.memberNames[$0] ?? "Friend") }
+            .sorted { ($0.id == me ? 0 : 1, $0.name) < ($1.id == me ? 0 : 1, $1.name) }
+    }
+
+    private var assignedToOther: Bool { assignee != nil && assignee != social.me?.id }
+
+    private var groupFooter: String {
+        guard let a = assignee else {
+            return "This block is added to everyone's plan. The group streak continues only if everyone proves it."
+        }
+        if !assignedToOther {
+            return "Only you get this block and its alarm. The group sees when you prove it."
+        }
+        let name = social.group(groupID)?.memberNames[a] ?? "They"
+        return "Only \(name) gets this block and its alarm. It won't be in your plan; you'll see if it got done in the group."
+    }
+
     private var allowedSummary: String {
         let n = selection.applicationTokens.count + selection.categoryTokens.count + selection.webDomainTokens.count
         return n == 0 ? "None" : "\(n)"
@@ -187,6 +216,19 @@ struct BlockEditorView: View {
         guard e > s else { error = "The block has to end after it starts."; return }
         guard e.timeIntervalSince(s) >= 10 * 60 else { error = "Blocks need to be at least 10 minutes."; return }
         if requireFuture && s <= .now { error = "During an emergency edit, blocks have to start later than now."; return }
+        if assignedToOther, let groupID, let g = social.group(groupID), block?.groupID == nil {
+            // someone else's block: it lives in the group, not in your plan
+            let remote = RemoteBlock(key: (block?.id ?? UUID()).uuidString, groupID: g.id, groupName: g.name,
+                                     title: name, start: s, end: e, assignee: assignee)
+            Task { try? await social.backend?.publishGroupBlock(remote) }
+            if let block {
+                context.delete(block)
+                try? context.save()
+                Task { await model.refreshSchedule() }
+            }
+            dismiss()
+            return
+        }
         if let clash = PlanStore.overlaps(s, e, excluding: block?.id, on: day, in: context) {
             error = "This overlaps with \(clash.title) (\(clash.timeRange))."
             return
@@ -208,11 +250,12 @@ struct BlockEditorView: View {
         _ = PlanStore.plan(for: day, in: context, create: true)
 
         if let groupID, b.groupID == nil, let g = social.group(groupID) {
+            let remote = RemoteBlock(key: b.id.uuidString, groupID: g.id, groupName: g.name, title: name, start: s, end: e,
+                                     assignee: assignee)
+            Task { try? await social.backend?.publishGroupBlock(remote) }
             b.groupID = g.id
             b.groupName = g.name
             b.remoteID = b.id.uuidString
-            let remote = RemoteBlock(key: b.id.uuidString, groupID: g.id, groupName: g.name, title: name, start: s, end: e)
-            Task { try? await social.backend?.publishGroupBlock(remote) }
         }
         try? context.save()
         if requireFuture { Task { await model.refreshSchedule() } }

@@ -158,6 +158,10 @@ struct SettingsView: View {
 
             PurchasesSection()
 
+            if Features.groups && Social.shared.me != nil {
+                AccountSection()
+            }
+
             Section("About") {
                 LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
                 Text("Lumro is a little spirit that glows brighter every time you show up.")

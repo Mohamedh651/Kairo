@@ -192,7 +192,9 @@ final class AppModel {
         for day in [Calendar.current.startOfDay(for: .now), Calendar.current.tomorrow()] {
             let remote = await backend.groupBlocks(for: day)
             let local = PlanStore.blocks(on: day, in: context)
-            for r in remote where !local.contains(where: { $0.remoteID == r.key }) {
+            let me = Social.shared.me?.id
+            // skip blocks given to someone else
+            for r in remote where !local.contains(where: { $0.remoteID == r.key }) && (r.assignee == nil || r.assignee == me) {
                 // ignore malformed blocks: wrong day, backwards, or over 12 hours
                 guard Calendar.current.isDate(r.start, inSameDayAs: day), r.end > r.start,
                       r.end.timeIntervalSince(r.start) <= 12 * 3600 else { continue }

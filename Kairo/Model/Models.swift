@@ -120,6 +120,15 @@ enum Format {
         d.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
     }
 
+    /// "Today", "Tomorrow", "Yesterday", or a short weekday.
+    static func day(_ d: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(d) { return "Today" }
+        if cal.isDateInTomorrow(d) { return "Tomorrow" }
+        if cal.isDateInYesterday(d) { return "Yesterday" }
+        return d.formatted(.dateTime.weekday(.abbreviated))
+    }
+
     static func countdown(to date: Date, from now: Date = .now) -> String {
         let s = max(0, Int(date.timeIntervalSince(now)))
         let h = s / 3600, m = (s % 3600) / 60

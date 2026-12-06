@@ -12,9 +12,9 @@ Lumro helps you plan your day and show up to it. This policy explains what Lumro
 - If you turn on Calendar, Lumro reads your events on your phone to show them while you plan. Calendar events are never uploaded. If you turn on "Add my blocks to Calendar," Lumro writes your blocks to a "Lumro" calendar on your device.
 - Custom alarm sounds you import stay on your device.
 
-## Friends and groups (not in version 1.0)
+## Friends and groups (optional)
 
-Version 1.0 has no accounts and sends nothing to a server. When friends and groups arrive in a later version, and only if you use them, Lumro stores the following on Google Firebase:
+If you never open Groups, Lumro sends nothing to a server. Only if you use friends and groups, Lumro stores the following on Google Firebase:
 
 - The first name you enter, a random friend code, and your friends list
 - Groups you create or join, and the blocks shared with them
@@ -36,7 +36,11 @@ Purchases are handled by Apple. Lumro never sees your payment details. Lumro che
 
 ## Deleting your data
 
-Deleting Lumro removes everything stored on your phone. To delete your friends and groups data, contact us at the address below.
+Deleting Lumro removes everything stored on your phone. To delete your friends and groups data, go to Settings → Account → Delete account. This removes your name, friend code, friends, group memberships, check-ins, and shared photos from the server right away.
+
+## Reports
+
+If you report someone, the report (who, why, and your note) is stored for review and deleted after it's resolved.
 
 ## Children
 

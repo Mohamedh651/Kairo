@@ -9,9 +9,9 @@ Planning, the alarm, photo and text proof, streaks, and stats all work at this p
 
 Test the alarm on a real iPhone. The simulator can't fully reproduce AlarmKit, background audio, or the camera. In the simulator, the proof screen opens the photo library instead of the camera.
 
-## 2. Friends and groups (Firebase, off in version 1.0)
+## 2. Friends and groups (Firebase)
 
-Groups are turned off with `Features.groups = false` in `Kairo/Services/Social.swift`. Before turning them on, add in-app account deletion and Report/Block tools, which Apple requires for apps with accounts and shared content.
+Groups include what Apple requires for accounts and shared content: in-app account deletion, Report and Block, a word filter, Community Rules users agree to, and a support link. Review reports in the Firebase console under Firestore → `reports` within 24 hours. You can turn Groups off with `Features.groups` in `Kairo/Services/Social.swift`.
 
 The Firebase code is in `Lumro/Services/FirebaseBackend.swift`. It turns on automatically once the Firebase package is linked and a config file is in the app. Until then, the Groups tab shows a "coming soon" card.
 
@@ -21,7 +21,7 @@ The Firebase code is in `Lumro/Services/FirebaseBackend.swift`. It turns on auto
    - Authentication: enable **Anonymous** sign-in.
    - Create a **Firestore** database.
    - Create **Storage**.
-4. In Xcode, choose File → Add Package Dependencies… and add `https://github.com/firebase/firebase-ios-sdk`. Add these products to the Lumro target: **FirebaseAuth, FirebaseFirestore, FirebaseStorage, FirebaseMessaging, FirebaseFunctions, FirebaseAppCheck**.
+4. The Firebase SDK is already in the project with **FirebaseAuth, FirebaseFirestore, FirebaseStorage, FirebaseMessaging, FirebaseFunctions**. Add **FirebaseAppCheck** (File → Add Package Dependencies… → firebase-ios-sdk) once App Check is set up in step 6; release builds turn it on automatically.
 5. Deploy the rules and Cloud Functions. Cloud Functions need the Blaze (pay-as-you-go) plan, which has a free tier.
    ```bash
    cd firebase && (cd functions && npm install) && firebase deploy

@@ -37,6 +37,8 @@ struct RemoteBlock: Hashable {
     let title: String
     let start: Date
     let end: Date
+    /// The one member doing it, or nil for everyone.
+    var assignee: String? = nil
 }
 
 /// What the social features need from a backend.
@@ -48,6 +50,8 @@ protocol SocialBackend: AnyObject {
     var groups: [KGroup] { get }
     var inbox: [String] { get }
     func feed(for groupID: String) -> [CheckIn]
+    /// Recent blocks in a group, for the group screen.
+    func blocks(for groupID: String) -> [RemoteBlock]
     func start() async
     func signIn(name: String) async throws
     func addFriend(code: String) async throws
@@ -60,6 +64,34 @@ protocol SocialBackend: AnyObject {
     func reportMissed(block: Block) async
     func reportStreakBroken(previous: Int) async
     func nudge(userID: String, groupID: String, blockTitle: String) async throws
+
+    // safety
+    var blocked: Set<String> { get }
+    func block(userID: String) async throws
+    func unblock(userID: String) async throws
+    func report(_ report: ContentReport) async throws
+    func deleteAccount() async throws
+}
+
+/// What a user reports, and why.
+struct ContentReport {
+    enum Reason: String, CaseIterable, Identifiable {
+        case inappropriate, harassment, spam, other
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .inappropriate: "Inappropriate photo or text"
+            case .harassment: "Harassment or bullying"
+            case .spam: "Spam"
+            case .other: "Something else"
+            }
+        }
+    }
+    let userID: String
+    let groupID: String?
+    let checkInID: String?
+    let reason: Reason
+    let note: String
 }
 
 enum SocialError: LocalizedError {
@@ -83,10 +115,18 @@ final class Social {
     private(set) var revision = 0
 
     var isAvailable: Bool { backend != nil }
-    var me: Member? { backend?.me }
-    var friends: [Member] { backend?.friends ?? [] }
-    var groups: [KGroup] { backend?.groups ?? [] }
-    var inbox: [String] { backend?.inbox ?? [] }
+    // reading `revision` makes views redraw when the backend changes
+    var me: Member? { _ = revision; return backend?.me }
+    var friends: [Member] { _ = revision; return backend?.friends ?? [] }
+    var groups: [KGroup] { _ = revision; return backend?.groups ?? [] }
+    var inbox: [String] { _ = revision; return backend?.inbox ?? [] }
+    var blocked: Set<String> { _ = revision; return backend?.blocked ?? [] }
+    /// Names remembered for people you blocked, for the Blocked list.
+    var blockedNames: [String: String] {
+        var out: [String: String] = [:]
+        for g in groups { for (k, v) in g.memberNames where blocked.contains(k) { out[k] = v } }
+        return out
+    }
 
     private init() {
         backend = Features.groups ? FirebaseBackend.makeIfConfigured() : nil
@@ -94,9 +134,17 @@ final class Social {
     }
 
     func start() async { await backend?.start() }
+    /// Group check-ins, without anyone you've blocked.
     func feed(for groupID: String) -> [CheckIn] {
         _ = revision
-        return backend?.feed(for: groupID) ?? []
+        let hidden = blocked
+        return (backend?.feed(for: groupID) ?? []).filter { !hidden.contains($0.userID) }
+    }
+
+    /// Recent group blocks, newest first.
+    func blocks(for groupID: String) -> [RemoteBlock] {
+        _ = revision
+        return (backend?.blocks(for: groupID) ?? []).sorted { $0.start > $1.start }
     }
 
     func group(_ id: String?) -> KGroup? { groups.first { $0.id == id } }
@@ -106,7 +154,7 @@ final class Social {
 enum Features {
     /// Friends and groups come in a later version. They need account deletion
     /// and Report/Block tools before Apple will approve them.
-    static let groups = false
+    static let groups = true
 }
 
 /// Invite link and text.
@@ -125,4 +173,27 @@ enum Invite {
         if let code { s += " Add me with my code: \(code)" }
         return s
     }
+}
+
+
+/// A simple filter for names and shared text. The server can't read shared
+/// text in real time, so this runs before anything is posted.
+enum ContentFilter {
+    private static let blockedWords: Set<String> = [
+        "fuck", "fucking", "shit", "bitch", "cunt", "dick", "pussy", "cock", "whore", "slut",
+        "fag", "faggot", "nigger", "nigga", "retard", "rape", "kys", "porn", "nude", "nudes",
+    ]
+
+    static func isClean(_ text: String) -> Bool {
+        let words = text.lowercased().split { !$0.isLetter }.map(String.init)
+        return !words.contains { blockedWords.contains($0) }
+    }
+
+    static let message = "That includes words that aren't allowed in Lumro. Try different wording."
+}
+
+enum Support {
+    /// Where people report problems and reach the developer.
+    static let url = URL(string: "https://github.com/Mohamedh651/Kairo/issues")!
+    static let rulesURL = URL(string: "https://github.com/Mohamedh651/Kairo/blob/main/COMMUNITY.md")!
 }
