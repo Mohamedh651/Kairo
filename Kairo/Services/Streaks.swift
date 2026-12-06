@@ -30,7 +30,7 @@ enum Streaks {
         return .pending
     }
 
-    static func summary(plans: [DayPlan], blocks: [Block], now: Date = .now) -> StreakSummary {
+    static func summary(plans: [DayPlan], blocks: [Block], frozen: Set<Date> = [], now: Date = .now) -> StreakSummary {
         let cal = Calendar.current
         let today = cal.startOfDay(for: now)
         let planMap = Dictionary(plans.map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a })
@@ -40,7 +40,11 @@ enum Streaks {
         guard let first = plans.filter(\.lockedInTime).map(\.day).min(), first <= today else {
             return StreakSummary()
         }
-        func st(_ d: Date) -> DayState { state(of: d, plans: planMap, blocks: blockMap, now: now) }
+        // frozen days neither count nor break
+        func st(_ d: Date) -> DayState {
+            if frozen.contains(d) && d < today { return .pending }
+            return state(of: d, plans: planMap, blocks: blockMap, now: now)
+        }
 
         var s = StreakSummary()
         let todayState = st(today)
@@ -49,8 +53,9 @@ enum Streaks {
 
         if todayState != .broken {
             var d = todayState == .counts ? today : cal.date(byAdding: .day, value: -1, to: today)!
-            while d >= first, st(d) == .counts {
-                s.current += 1
+            while d >= first {
+                let x = st(d)
+                if x == .counts { s.current += 1 } else if !frozen.contains(d) { break }
                 d = cal.date(byAdding: .day, value: -1, to: d)!
             }
         }

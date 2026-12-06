@@ -10,9 +10,9 @@ struct OnboardingView: View {
         ("moon.stars", "Plan tonight.\nShow up tomorrow.",
          "Every evening you plan only the next day. In the morning there's nothing left to decide."),
         ("alarm", "Every block rings",
-         "When a block starts, Kairo rings like an alarm, even on silent, and keeps ringing until you prove you've started."),
+         "When a block starts, Lumro rings like an alarm, even on silent, and keeps ringing until you prove you've started."),
         ("camera", "Prove you started",
-         "Snap a photo of what you're doing. Kairo checks it on your phone. Writing how you're starting is the backup."),
+         "Snap a photo of what you're doing. Lumro checks it on your phone. Writing how you're starting is the backup."),
         ("flame", "Keep the streak",
          "A day counts when every block is proven. Friends see your check-ins and know if your streak breaks."),
     ]
@@ -57,7 +57,7 @@ struct OnboardingView: View {
                             onDone()
                         }
                     }
-                    Text("Kairo needs alarms and notifications to ring when your blocks start.")
+                    Text("Lumro needs alarms and notifications to ring when your blocks start.")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }

@@ -28,6 +28,7 @@ struct GroupsView: View {
                     content
                 }
             }
+            .roomBackground()
             .navigationTitle("Groups")
             .toolbar(social.me == nil && social.isAvailable ? .visible : .hidden, for: .navigationBar)
             .sheet(item: $sheet) { kind in
@@ -76,7 +77,7 @@ struct GroupsView: View {
             row("bell.badge", "Nudges", "Ping a friend who hasn't started yet.")
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 20).fill(Color(.secondarySystemBackground)))
+        .background(RoundedRectangle(cornerRadius: 20).fill(Theme.card))
     }
 
     private func row(_ icon: String, _ title: String, _ text: String) -> some View {
@@ -128,7 +129,7 @@ struct GroupsView: View {
                             Text(me.code).font(.title2.monospaced().bold())
                         }
                         Spacer()
-                        ShareLink(item: "Add me on Kairo so we keep each other accountable. My code: \(me.code)") {
+                        ShareLink(item: "Add me on Lumro so we keep each other accountable. My code: \(me.code)") {
                             Image(systemName: "square.and.arrow.up")
                         }
                     }
@@ -252,7 +253,7 @@ struct GroupDetailView: View {
                         }
                         Spacer()
                         StreakBadge(days: g.streak)
-                        ShareLink(item: "Join my Kairo group \"\(g.name)\" with code \(g.code)") {
+                        ShareLink(item: "Join my Lumro group \"\(g.name)\" with code \(g.code)") {
                             Image(systemName: "square.and.arrow.up")
                         }
                     }
@@ -280,6 +281,7 @@ struct GroupDetailView: View {
             }
         }
         .navigationTitle(group?.name ?? "Group")
+        .roomBackground()
         .sheet(item: $viewing) { c in SharedProofView(checkIn: c) }
     }
 
@@ -336,7 +338,7 @@ struct SharedProofView: View {
                     }
                     if let t = checkIn.sharedText {
                         Text(t).padding().frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
                 }
                 .padding(20)

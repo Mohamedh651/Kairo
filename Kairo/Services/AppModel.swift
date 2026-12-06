@@ -10,6 +10,7 @@ final class AppModel {
     var now = Date()
     var ringingBlockID: UUID?
     var proofBlockID: UUID?
+    var reward: Reward?
 
     @ObservationIgnored private var context: ModelContext?
     @ObservationIgnored private var timer: Timer?
@@ -42,6 +43,7 @@ final class AppModel {
         let task = Task { @MainActor in
             await previous?.value
             guard let context = self.context else { return }
+            self.applyFreeze()
             await self.syncGroupBlocks()
             await AlarmScheduler.rescheduleAll(in: context)
             self.syncCalendar()
@@ -53,7 +55,8 @@ final class AppModel {
 
     func streak() -> StreakSummary {
         guard let context else { return StreakSummary() }
-        return Streaks.summary(plans: PlanStore.allPlans(in: context), blocks: PlanStore.allBlocks(in: context), now: now)
+        return Streaks.summary(plans: PlanStore.allPlans(in: context), blocks: PlanStore.allBlocks(in: context),
+                               frozen: frozenDays(), now: now)
     }
 
     // MARK: clock
@@ -121,6 +124,18 @@ final class AppModel {
         CalendarSync.shared.syncOut(blocks)
     }
 
+    func frozenDays() -> Set<Date> {
+        guard let context else { return [] }
+        return Set(((try? context.fetch(FetchDescriptor<FrozenDay>())) ?? []).map(\.day))
+    }
+
+    /// Uses a held streak freeze if yesterday broke the streak.
+    func applyFreeze() {
+        guard let context else { return }
+        Wallet.applyFreezeIfNeeded(plans: PlanStore.allPlans(in: context), blocks: PlanStore.allBlocks(in: context),
+                                   frozen: frozenDays(), in: context)
+    }
+
     func stopRinging() {
         ringingBlockID = nil
         AlarmSound.shared.stopRinging()
@@ -151,6 +166,20 @@ final class AppModel {
         AppLock.shared.lock(for: block)
         scheduleEndNotice(block)
         syncCalendar()
+
+        // coins
+        if let context {
+            let day = PlanStore.blocks(on: block.day, in: context)
+            let plan = PlanStore.plan(for: block.day, in: context)
+            let full = plan?.lockedInTime == true && day.allSatisfy(\.isDone)
+            let r = Wallet.reward(for: block, streak: streak().current, dayComplete: full,
+                                  pro: Store.shared.isPro, in: context)
+            // wait for the proof screen to close before celebrating
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(700))
+                self.reward = r
+            }
+        }
         if block.isGroup || share || !Social.shared.friends.isEmpty {
             Task { try? await Social.shared.backend?.postCheckIn(block: block, kind: kind, share: share) }
         }

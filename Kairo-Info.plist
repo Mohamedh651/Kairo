@@ -6,21 +6,23 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.mohamedhassan.Kairo</string>
+			<string>com.mohamedhassan.Lumro</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>kairo</string>
+				<string>lumro</string>
 			</array>
 		</dict>
 	</array>
 	<key>NSAlarmKitUsageDescription</key>
-	<string>Kairo rings an alarm when each block you planned starts, even on silent.</string>
+	<string>Lumro rings an alarm when each block you planned starts, even on silent.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Kairo shows your calendar while you plan tomorrow, and can add your blocks to a Kairo calendar.</string>
+	<string>Lumro shows your calendar while you plan tomorrow, and can add your blocks to a Lumro calendar.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of what you're doing to prove you've started your block.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a photo as proof when testing in the Simulator.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

@@ -57,7 +57,7 @@ actor ProofVerifier {
             text = try CLIPTextEncoder()
         } catch {
             loadFailed = true
-            print("Kairo: CLIP unavailable: \(error)")
+            print("Lumro: CLIP unavailable: \(error)")
         }
     }
 }

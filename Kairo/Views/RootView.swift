@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-enum Tab: Hashable { case today, plan, groups, stats }
+enum Tab: Hashable { case today, plan, lumro, groups, stats }
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
@@ -22,6 +22,9 @@ struct RootView: View {
                     PlanView()
                         .tabItem { Label("Plan", systemImage: "calendar.badge.plus") }
                         .tag(Tab.plan)
+                    LumroView()
+                        .tabItem { Label("Lumro", systemImage: "flame") }
+                        .tag(Tab.lumro)
                     GroupsView()
                         .tabItem { Label("Groups", systemImage: "person.2") }
                         .tag(Tab.groups)
@@ -32,10 +35,12 @@ struct RootView: View {
                 .fullScreenCover(item: proofBinding) { block in
                     ProofView(block: block)
                 }
+                .sheet(item: $model.reward) { CelebrationView(reward: $0) }
             } else {
                 OnboardingView { onboarded = true }
             }
         }
+        .preferredColorScheme(Theme.scheme(Theme.room))
         .task {
             #if DEBUG
             DebugSeed.run(context)
@@ -44,6 +49,7 @@ struct RootView: View {
             case "plan": tab = .plan
             case "groups": tab = .groups
             case "stats": tab = .stats
+            case "lumro": tab = .lumro
             default: break
             }
             #endif
@@ -54,14 +60,20 @@ struct RootView: View {
             }
             debugSound = DebugSeed.has("-showSound")
             await DebugSeed.seedCalendar()
+            if let look = DebugSeed.value("-look") { Appearance.shared.look = look }
+            if let room = DebugSeed.value("-room") { Appearance.shared.room = room }
+            if DebugSeed.has("-showReward") {
+                model.reward = Reward(coins: 40, lines: ["Showed up · +10", "Right on time · +5", "Every block today · +25"])
+            }
             #endif
             model.attach(context)
+            await Store.shared.start(context)
             await Social.shared.start()
             await model.refreshSchedule()
         }
         .sheet(isPresented: $debugSound) { NavigationStack { AlarmSoundView() } }
         .onOpenURL { url in
-            // kairo://block/<id> from the Calendar app
+            // lumro://block/<id> from the Calendar app
             if url.host == "block", let id = UUID(uuidString: url.lastPathComponent) {
                 AlarmRouter.shared.open(blockID: id)
                 tab = .today

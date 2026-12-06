@@ -57,6 +57,9 @@ enum DebugSeed {
             add("Study DSA", 14 * 60, 7200, group: "DSA squad")
         }
 
+        for e in (try? context.fetch(FetchDescriptor<CoinEntry>())) ?? [] { context.delete(e) }
+        context.insert(CoinEntry(key: "demo:coins", amount: 620, note: "Demo coins"))
+
         // tomorrow, not locked yet
         let tm = cal.tomorrow(from: now)
         _ = PlanStore.plan(for: tm, in: context, create: true)

@@ -1,0 +1,379 @@
+import SwiftUI
+import SwiftData
+import StoreKit
+
+/// The Lumro tab: your spirit, its level, coins, and the shop.
+struct LumroView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Store.self) private var store
+    @Environment(\.modelContext) private var context
+    @Query(sort: \Block.start) private var blocks: [Block]
+    @Query private var plans: [DayPlan]
+    @Query private var coins: [CoinEntry]
+    @Query private var owned: [OwnedItem]
+    @Query private var frozen: [FrozenDay]
+    @State private var appearance = Appearance.shared
+    @State private var category: ShopCategory = .looks
+    @State private var showCoins = false
+    @State private var showPro = false
+    @State private var error: String?
+
+    private var streak: StreakSummary {
+        Streaks.summary(plans: plans, blocks: blocks, frozen: Set(frozen.map(\.day)), now: model.now)
+    }
+    private var level: SpiritLevel { SpiritLevel(streak: streak.current) }
+    private var balance: Int { Wallet.balance(coins) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ScreenHeader(eyebrow: "Your spirit", title: "Lumro", subtitle: levelLine) {
+                        Button { showCoins = true } label: { CoinPill(amount: balance) }
+                            .buttonStyle(.plain)
+                    }
+                    SpiritStage(level: level, mood: Mood.current(blocks: blocks, streak: streak, now: model.now))
+                    levelBar
+                    if !store.isPro { proBanner }
+                    shop
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 30)
+            }
+            .roomBackground()
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showCoins) { CoinStoreView() }
+            .sheet(isPresented: $showPro) { ProView() }
+            .alert("Can't buy that", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK") {}
+            } message: { Text(error ?? "") }
+        }
+    }
+
+    private var levelLine: String {
+        if let next = level.nextAt {
+            let left = next - streak.current
+            return "\(level.name) · \(left) \(left == 1 ? "day" : "days") to \(SpiritLevel(streak: next).name)"
+        }
+        return "\(level.name) · fully grown"
+    }
+
+    private var levelBar: some View {
+        let start = [0, 3, 7, 21][level.rawValue]
+        let end = level.nextAt ?? start
+        let progress = end > start ? Double(streak.current - start) / Double(end - start) : 1
+        return HStack(spacing: 6) {
+            ForEach(SpiritLevel.allCases, id: \.self) { l in
+                VStack(spacing: 4) {
+                    Capsule()
+                        .fill(Color(.tertiarySystemFill))
+                        .overlay(alignment: .leading) {
+                            GeometryReader { g in
+                                Capsule().fill(Color(.label))
+                                    .frame(width: l.rawValue < level.rawValue ? g.size.width
+                                           : l == level ? g.size.width * progress : 0)
+                            }
+                        }
+                        .frame(height: 5)
+                    Text(l.name).font(.caption2.weight(l == level ? .bold : .regular))
+                        .foregroundStyle(l == level ? .primary : .secondary)
+                }
+            }
+        }
+    }
+
+    private var proBanner: some View {
+        Button { showPro = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles").font(.title3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Lumro Pro").font(.headline)
+                    Text("1.5x coins, Pro-only looks, your own alarm sound").font(.footnote).opacity(0.75)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+            }
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Color(.label)))
+            .foregroundStyle(Color(.systemBackground))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var shop: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Shop").font(.title3.bold()).padding(.top, 6)
+            Picker("Category", selection: $category) {
+                ForEach(ShopCategory.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                ForEach(Catalog.items(in: category)) { item in
+                    ShopCard(item: item,
+                             owned: Wallet.owns(item.id, owned: owned, pro: store.isPro),
+                             equipped: appearance.isEquipped(item),
+                             freezeHeld: Wallet.freezesHeld(in: context) > 0,
+                             action: { tap(item) })
+                }
+            }
+            Text("Coins come from showing up: +\(Rewards.perBlock) for each block, +\(Rewards.onTime) when you start within 2 minutes, +\(Rewards.fullDay) for a full day, +\(Rewards.weekStreak) every 7-day streak.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func tap(_ item: ShopItem) {
+        let has = Wallet.owns(item.id, owned: owned, pro: store.isPro)
+        if item.category == .extras {
+            if item.id == Catalog.customSoundID && has { return }
+            buy(item)
+        } else if has {
+            appearance.equip(item)
+            UISelectionFeedbackGenerator().selectionChanged()
+        } else if item.proOnly {
+            showPro = true
+        } else {
+            buy(item)
+        }
+    }
+
+    private func buy(_ item: ShopItem) {
+        do {
+            try Wallet.buy(item, pro: store.isPro, in: context)
+            appearance.equip(item)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        } catch Wallet.BuyError.notEnough(let n) {
+            error = Wallet.BuyError.notEnough(n).localizedDescription
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+enum Mood {
+    static func current(blocks: [Block], streak: StreakSummary, now: Date) -> SpiritMood {
+        let today = blocks.filter { Calendar.current.isDate($0.day, inSameDayAs: now) }
+        if streak.brokenToday || today.contains(where: { $0.status(at: now) == .missed }) { return .sleepy }
+        if streak.todayComplete || today.contains(where: { ($0.completedAt ?? .distantPast) > now.addingTimeInterval(-2 * 3600) }) {
+            return .happy
+        }
+        return .calm
+    }
+}
+
+struct CoinPill: View {
+    let amount: Int
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "circle.hexagongrid.fill").foregroundStyle(.yellow)
+            Text("\(amount)").monospacedDigit().contentTransition(.numericText())
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Capsule().fill(Theme.card))
+        .accessibilityLabel("\(amount) coins")
+    }
+}
+
+struct ShopCard: View {
+    let item: ShopItem
+    let owned: Bool
+    let equipped: Bool
+    let freezeHeld: Bool
+    let action: () -> Void
+    @State private var appearance = Appearance.shared
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                preview
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 92)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(previewBackground))
+                Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                status
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(equipped ? Color(.label) : .clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var preview: some View {
+        switch item.category {
+        case .looks:
+            SpiritView(level: .flame, mood: .calm, color: Appearance.spiritColor(appearance.color),
+                       look: item.id, size: 88, animated: false)
+        case .colors:
+            SpiritView(level: .flame, mood: .happy, color: Appearance.spiritColor(item.id), size: 88, animated: false)
+        case .rooms:
+            EmptyView()
+        case .extras:
+            Image(systemName: item.symbol).font(.system(size: 30)).foregroundStyle(.white)
+        }
+    }
+
+    private var previewBackground: AnyShapeStyle {
+        let id = item.category == .rooms ? item.id : appearance.room
+        let (top, bottom) = Appearance.roomColors(id == "room.system" && item.category != .rooms ? "room.night" : id)
+        return AnyShapeStyle(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
+    }
+
+    @ViewBuilder private var status: some View {
+        if item.id == Catalog.freezeID {
+            Text(freezeHeld ? "You have 1" : "\(item.price) coins")
+                .font(.caption.weight(.semibold)).foregroundStyle(freezeHeld ? .green : .secondary)
+        } else if equipped {
+            Label("Wearing", systemImage: "checkmark").font(.caption.weight(.semibold))
+        } else if owned {
+            Text(item.category == .extras ? "Unlocked" : "Owned · tap to use").font(.caption).foregroundStyle(.secondary)
+        } else if item.proOnly {
+            Label("Pro", systemImage: "sparkles").font(.caption.weight(.semibold))
+        } else {
+            HStack(spacing: 4) {
+                Image(systemName: "circle.hexagongrid.fill").foregroundStyle(.yellow)
+                Text("\(item.price)")
+            }
+            .font(.caption.weight(.semibold))
+        }
+    }
+}
+
+// MARK: buying coins and Pro
+
+struct CoinStoreView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if store.coinPacks.isEmpty {
+                        Text(store.loading ? "Loading…" : "Coin packs aren't available right now.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(store.coinPacks) { p in
+                        HStack {
+                            Image(systemName: "circle.hexagongrid.fill").foregroundStyle(.yellow).font(.title2)
+                            VStack(alignment: .leading) {
+                                Text("\(Store.coinAmounts[p.id] ?? 0) coins").font(.headline)
+                                Text(p.description).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(p.displayPrice) { Task { await store.buy(p) } }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
+                } footer: {
+                    Text("The best way to earn coins is free: show up to your blocks.")
+                }
+                if let m = store.message { Section { Text(m) } }
+            }
+            .navigationTitle("Get coins")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+struct ProView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    SpiritStage(level: .star, mood: .happy, height: 200)
+                    Text("Lumro Pro").font(.largeTitle.bold())
+                    VStack(alignment: .leading, spacing: 12) {
+                        perk("circle.hexagongrid.fill", "1.5x coins every time you show up")
+                        perk("sparkles", "Pro-only looks: Star clip, Aurora color, Gold hour room")
+                        perk("music.note", "Use your own alarm sound")
+                        perk("chart.bar.xaxis", "30-day stats")
+                    }
+                    if store.isPro {
+                        Label("You're Pro. Thank you.", systemImage: "checkmark.seal.fill").font(.headline)
+                    } else {
+                        ForEach(store.proPlans) { p in
+                            Button { Task { await store.buy(p) } } label: {
+                                HStack {
+                                    Text(p.displayName).font(.headline)
+                                    Spacer()
+                                    Text(price(p)).font(.headline)
+                                }
+                                .padding(16)
+                                .background(RoundedRectangle(cornerRadius: 16).fill(Color(.label)))
+                                .foregroundStyle(Color(.systemBackground))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if store.proPlans.isEmpty {
+                            Text(store.loading ? "Loading…" : "Pro isn't available right now.").foregroundStyle(.secondary)
+                        }
+                    }
+                    if let m = store.message { Text(m).font(.footnote) }
+                    Button("Restore purchases") { Task { await store.restore() } }.font(.subheadline)
+                    Text("Pro renews automatically until you cancel. Cancel anytime in Settings → Apple Account → Subscriptions, at least 24 hours before the period ends. Payment is charged to your Apple Account.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 16) {
+                        Link("Terms of Use", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+                        Link("Privacy Policy", destination: Legal.privacyURL)
+                    }
+                    .font(.caption)
+                }
+                .padding(20)
+            }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func perk(_ icon: String, _ text: String) -> some View {
+        Label { Text(text) } icon: { Image(systemName: icon).frame(width: 24) }
+    }
+
+    private func price(_ p: Product) -> String {
+        guard let period = p.subscription?.subscriptionPeriod else { return p.displayPrice }
+        return "\(p.displayPrice) / \(period.unit == .year ? "year" : "month")"
+    }
+}
+
+enum Legal {
+    static let privacyURL = URL(string: "https://github.com/Mohamedh651/Kairo/blob/main/PRIVACY.md")!
+}
+
+// MARK: reward celebration
+
+struct CelebrationView: View {
+    let reward: Reward
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Query private var blocks: [Block]
+    @Query private var plans: [DayPlan]
+    @Query private var frozen: [FrozenDay]
+    @State private var shown = false
+
+    var body: some View {
+        let streak = Streaks.summary(plans: plans, blocks: blocks, frozen: Set(frozen.map(\.day)), now: model.now)
+        VStack(spacing: 16) {
+            SpiritStage(level: SpiritLevel(streak: streak.current), mood: .happy, height: 230)
+            Text("+\(reward.coins) coins")
+                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .scaleEffect(shown ? 1 : 0.6)
+                .opacity(shown ? 1 : 0)
+            VStack(spacing: 4) {
+                ForEach(reward.lines, id: \.self) { Text($0).font(.subheadline).foregroundStyle(.secondary) }
+            }
+            PrimaryButton(title: "Keep going") { dismiss() }
+        }
+        .padding(20)
+        .presentationDetents([.medium, .large])
+        .onAppear {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.6).delay(0.15)) { shown = true }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+    }
+}

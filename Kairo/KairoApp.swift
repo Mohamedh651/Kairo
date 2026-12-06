@@ -9,9 +9,9 @@ struct KairoApp: App {
 
     let container: ModelContainer = {
         do {
-            return try ModelContainer(for: Block.self, DayPlan.self)
+            return try ModelContainer(for: Block.self, DayPlan.self, CoinEntry.self, OwnedItem.self, FrozenDay.self)
         } catch {
-            fatalError("Kairo couldn't open its database: \(error)")
+            fatalError("Lumro couldn't open its database: \(error)")
         }
     }()
 
@@ -21,6 +21,7 @@ struct KairoApp: App {
                 .environment(model)
                 .environment(Social.shared)
                 .environment(AppLock.shared)
+                .environment(Store.shared)
                 .tint(.primary)
         }
         .modelContainer(container)

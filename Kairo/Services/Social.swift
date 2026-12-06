@@ -102,12 +102,19 @@ final class Social {
     func group(_ id: String?) -> KGroup? { groups.first { $0.id == id } }
 }
 
-/// Invite link and text. Swap the URL for the App Store link once Kairo is live.
+/// Invite link and text.
 enum Invite {
-    static let url = URL(string: "https://github.com/Mohamedh651/Kairo")!
+    /// Set this to the number in your App Store link (apps.apple.com/app/id1234567890)
+    /// once the app is approved. Until then, invites link to the GitHub page.
+    static let appStoreID: String? = nil
+
+    static var url: URL {
+        if let id = appStoreID { return URL(string: "https://apps.apple.com/app/id\(id)")! }
+        return URL(string: "https://github.com/Mohamedh651/Kairo")!
+    }
 
     static func message(code: String?) -> String {
-        var s = "Let's do blocks together on Kairo and keep each other accountable."
+        var s = "Let's do blocks together on Lumro and keep each other accountable."
         if let code { s += " Add me with my code: \(code)" }
         return s
     }

@@ -13,7 +13,7 @@ struct CalendarEvent: Identifiable, Hashable {
     let allDay: Bool
 }
 
-/// Reads the Calendar app while planning, and writes locked blocks to a "Kairo" calendar.
+/// Reads the Calendar app while planning, and writes locked blocks to a "Lumro" calendar.
 @MainActor
 @Observable
 final class CalendarSync {
@@ -99,8 +99,8 @@ final class CalendarSync {
             e.title = b.isDone ? "✓ \(b.title)" : b.title
             e.startDate = b.start
             e.endDate = b.end
-            e.notes = "\(marker)\(b.id.uuidString)\nPlanned in Kairo. Prove you've started when the alarm rings."
-            e.url = URL(string: "kairo://block/\(b.id.uuidString)")
+            e.notes = "\(marker)\(b.id.uuidString)\nPlanned in Lumro. Prove you've started when the alarm rings."
+            e.url = URL(string: "lumro://block/\(b.id.uuidString)")
             try? store.save(e, span: .thisEvent, commit: false)
         }
         try? store.commit()
@@ -119,7 +119,7 @@ final class CalendarSync {
         }
         guard create else { return nil }
         let cal = EKCalendar(for: .event, eventStore: store)
-        cal.title = "Kairo"
+        cal.title = "Lumro"
         cal.cgColor = UIColor.label.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).cgColor
         cal.source = store.defaultCalendarForNewEvents?.source
             ?? store.sources.first { $0.sourceType == .local }
@@ -129,7 +129,7 @@ final class CalendarSync {
             UserDefaults.standard.set(cal.calendarIdentifier, forKey: calendarIDKey)
             return cal
         } catch {
-            print("Kairo: couldn't create calendar: \(error)")
+            print("Lumro: couldn't create calendar: \(error)")
             return nil
         }
     }

@@ -7,6 +7,7 @@ struct TodayView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Block.start) private var allBlocks: [Block]
     @Query private var plans: [DayPlan]
+    @Query private var frozen: [FrozenDay]
     @State private var emergencyOpen = false
     @State private var confirmEmergency = false
     @State private var viewing: Block?
@@ -15,7 +16,7 @@ struct TodayView: View {
     private var today: Date { Calendar.current.startOfDay(for: now) }
     private var blocks: [Block] { allBlocks.filter { $0.day == today } }
     private var plan: DayPlan? { plans.first { $0.day == today } }
-    private var streak: StreakSummary { Streaks.summary(plans: plans, blocks: allBlocks, now: now) }
+    private var streak: StreakSummary { Streaks.summary(plans: plans, blocks: allBlocks, frozen: Set(frozen.map(\.day)), now: now) }
 
     var body: some View {
         NavigationStack {
@@ -38,6 +39,7 @@ struct TodayView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)
             }
+            .roomBackground()
             .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog("Use today's emergency edit?", isPresented: $confirmEmergency, titleVisibility: .visible) {
                 Button("Edit today's plan") { emergencyOpen = true }
@@ -133,7 +135,7 @@ struct TodayView: View {
             title: hasHistory ? "Today wasn't planned" : "Start with tomorrow",
             message: hasHistory
                 ? "No plan was locked before midnight, so your streak reset. Plan tomorrow tonight to start a new one."
-                : "Kairo works one day ahead. Plan tomorrow tonight, and every block will ring when it starts."
+                : "Lumro works one day ahead. Plan tomorrow tonight, and every block will ring when it starts."
         )
         PrimaryButton(title: "Plan tomorrow", icon: "calendar.badge.plus") { tab = .plan }
     }
@@ -185,7 +187,7 @@ struct ProofDetailView: View {
                     }
                     if let t = block.proofText {
                         Text(t).padding().frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                     }
                     Label(block.sharedProof ? "Shared with friends" : "Only you can see this proof",
                           systemImage: block.sharedProof ? "person.2" : "lock")

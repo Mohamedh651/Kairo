@@ -1,14 +1,18 @@
 import SwiftUI
 import SwiftData
 import Charts
+import StoreKit
 
 struct StatsView: View {
     @Environment(AppModel.self) private var model
     @Query(sort: \Block.start) private var blocks: [Block]
     @Query private var plans: [DayPlan]
+    @Query private var frozen: [FrozenDay]
 
-    private var streak: StreakSummary { Streaks.summary(plans: plans, blocks: blocks, now: model.now) }
-    private var week: [DayResult] { Streaks.lastDays(7, blocks: blocks, now: model.now) }
+    private var streak: StreakSummary { Streaks.summary(plans: plans, blocks: blocks, frozen: Set(frozen.map(\.day)), now: model.now) }
+    @Environment(Store.self) private var store
+    @State private var range = 7
+    private var week: [DayResult] { Streaks.lastDays(store.isPro ? range : 7, blocks: blocks, now: model.now) }
     private var finished: [Block] { blocks.filter { $0.status(at: model.now) != .upcoming && $0.status(at: model.now) != .active } }
     private var rate: Int {
         guard !finished.isEmpty else { return 0 }
@@ -37,6 +41,7 @@ struct StatsView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
             }
+            .roomBackground()
             .toolbar(.hidden, for: .navigationBar)
         }
     }
@@ -53,7 +58,9 @@ struct StatsView: View {
                 Text("\(streak.current)").font(.system(size: 56, weight: .bold, design: .rounded))
                 Text(streak.current == 1 ? "day" : "days").font(.title3.weight(.semibold))
                 Spacer()
-                Image(systemName: "flame.fill").font(.system(size: 36)).foregroundStyle(.orange)
+                SpiritView(level: SpiritLevel(streak: streak.current), mood: streak.brokenToday ? .sleepy : .happy,
+                           color: Appearance.spiritColor(Appearance.shared.color), size: 70)
+                    .frame(width: 56, height: 56)
             }
             Text(streak.todayComplete ? "Today counts. Keep it going tomorrow."
                  : streak.brokenToday ? "Today broke the streak. Plan tomorrow to restart."
@@ -74,12 +81,19 @@ struct StatsView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemBackground)))
+        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
     }
 
     private var chart: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Last 7 days").font(.headline)
+            HStack {
+                Text(store.isPro && range == 30 ? "Last 30 days" : "Last 7 days").font(.headline)
+                Spacer()
+                if store.isPro {
+                    Picker("Range", selection: $range) { Text("7d").tag(7); Text("30d").tag(30) }
+                        .pickerStyle(.segmented).frame(width: 110)
+                }
+            }
             Chart(week) { d in
                 BarMark(x: .value("Day", d.day, unit: .day), y: .value("Planned", d.planned))
                     .foregroundStyle(Color.secondary.opacity(0.25))
@@ -87,7 +101,9 @@ struct StatsView: View {
                     .foregroundStyle(Color.primary)
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow)) }
+                AxisMarks(values: .stride(by: .day, count: week.count > 7 ? 5 : 1)) { _ in
+                    AxisValueLabel(format: week.count > 7 ? .dateTime.day() : .dateTime.weekday(.narrow))
+                }
             }
             .chartYAxis { AxisMarks(position: .leading) }
             .frame(height: 170)
@@ -98,7 +114,7 @@ struct StatsView: View {
             .font(.caption)
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Color(.secondarySystemBackground)))
+        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
     }
 }
 
@@ -114,7 +130,7 @@ struct SettingsView: View {
                 Toggle("Loud mode", isOn: $loudMode)
                     .onChange(of: loudMode) { _, _ in model.updateArmState() }
             } footer: {
-                Text("Keeps Kairo running in the background so the in-app alarm can ring loudly and turn the volume up. Don't swipe Kairo away from the app switcher. System alarms and notifications still work if you do.")
+                Text("Keeps Lumro running in the background so the in-app alarm can ring loudly and turn the volume up. Don't swipe Lumro away from the app switcher. System alarms and notifications still work if you do.")
             }
 
             CalendarSettingsSection()
@@ -148,13 +164,16 @@ struct SettingsView: View {
                 Text("Plays the in-app alarm at full volume.")
             }
 
+            PurchasesSection()
+
             Section("About") {
                 LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
-                Text("Kairo comes from kairos, the Greek word for the right moment to act.")
+                Text("Lumro is a little spirit that glows brighter every time you show up.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Settings")
+        .roomBackground()
         .onDisappear { if testing { AlarmSound.shared.stopRinging(); model.updateArmState() } }
     }
 }
@@ -168,13 +187,13 @@ struct CalendarSettingsSection: View {
             Toggle("Show my calendar while planning", isOn: binding(\.showEvents))
             Toggle("Add my blocks to Calendar", isOn: binding(\.writeBlocks))
             if cal.denied {
-                Text("Calendar access is off. Turn it on in Settings → Privacy & Security → Calendars → Kairo.")
+                Text("Calendar access is off. Turn it on in Settings → Privacy & Security → Calendars → Lumro.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         } header: {
             Text("Calendar")
         } footer: {
-            Text("Locked blocks show up in a \"Kairo\" calendar in the Calendar app, with a ✓ once you've proven them.")
+            Text("Locked blocks show up in a \"Lumro\" calendar in the Calendar app, with a ✓ once you've proven them.")
         }
     }
 
@@ -193,5 +212,24 @@ struct CalendarSettingsSection: View {
                 }
             }
         )
+    }
+}
+
+struct PurchasesSection: View {
+    @Environment(Store.self) private var store
+    @State private var manage = false
+
+    var body: some View {
+        Section {
+            if store.isPro {
+                Label("Lumro Pro is active", systemImage: "sparkles")
+                Button("Manage subscription", systemImage: "creditcard") { manage = true }
+            }
+            Button("Restore purchases", systemImage: "arrow.clockwise") { Task { await store.restore() } }
+            if let m = store.message { Text(m).font(.footnote).foregroundStyle(.secondary) }
+        } header: {
+            Text("Purchases")
+        }
+        .manageSubscriptionsSheet(isPresented: $manage)
     }
 }

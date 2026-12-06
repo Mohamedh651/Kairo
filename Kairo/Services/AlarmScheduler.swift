@@ -92,7 +92,7 @@ enum AlarmScheduler {
             map[blockID.uuidString, default: []].append(alarmID)
             alarmMap = map
         } catch {
-            print("Kairo: alarm schedule failed: \(error)")
+            print("Lumro: alarm schedule failed: \(error)")
         }
     }
 
@@ -109,7 +109,7 @@ enum AlarmScheduler {
             let content = UNMutableNotificationContent()
             content.title = i == 0 ? "\(b.title) starts now" : "\(b.title) is waiting"
             content.body = i == 0
-                ? "Open Kairo and show you've started."
+                ? "Open Lumro and show you've started."
                 : "The alarm keeps going until you prove you've started."
             content.sound = AlarmTones.shared.notificationSound
             content.interruptionLevel = .timeSensitive

@@ -1,4 +1,4 @@
-# Setting up Kairo
+# Setting up Lumro
 
 ## 1. Run the app (solo features)
 
@@ -15,36 +15,55 @@ Test the alarm on a real iPhone. The simulator can't fully reproduce AlarmKit, b
 
 ## 2. Friends and groups (Firebase)
 
-The Firebase code is in `Kairo/Services/FirebaseBackend.swift`. It turns on automatically once the Firebase package is linked and a config file is in the app. Until then, the Groups tab shows a "coming soon" card.
+The Firebase code is in `Lumro/Services/FirebaseBackend.swift`. It turns on automatically once the Firebase package is linked and a config file is in the app. Until then, the Groups tab shows a "coming soon" card.
 
-1. At https://console.firebase.google.com, create a project and add an iOS app with bundle ID `com.mohamedhassan.Kairo`.
-2. Download `GoogleService-Info.plist` and drag it into the `Kairo/` folder in Xcode. It's in `.gitignore`, so it won't be committed.
+1. At https://console.firebase.google.com, create a project and add an iOS app with bundle ID `com.mohamedhassan.Lumro`.
+2. Download `GoogleService-Info.plist` and drag it into the `Lumro/` folder in Xcode. It's in `.gitignore`, so it won't be committed.
 3. In the Firebase console:
    - Authentication: enable **Anonymous** sign-in.
    - Create a **Firestore** database.
    - Create **Storage**.
-4. In Xcode, choose File → Add Package Dependencies… and add `https://github.com/firebase/firebase-ios-sdk`. Add these products to the Kairo target: **FirebaseAuth, FirebaseFirestore, FirebaseStorage, FirebaseMessaging, FirebaseFunctions, FirebaseAppCheck**.
+4. In Xcode, choose File → Add Package Dependencies… and add `https://github.com/firebase/firebase-ios-sdk`. Add these products to the Lumro target: **FirebaseAuth, FirebaseFirestore, FirebaseStorage, FirebaseMessaging, FirebaseFunctions, FirebaseAppCheck**.
 5. Deploy the rules and Cloud Functions. Cloud Functions need the Blaze (pay-as-you-go) plan, which has a free tier.
    ```bash
    cd firebase && (cd functions && npm install) && firebase deploy
    ```
-6. Turn on App Check, so only the real Kairo app can use your Firebase project:
-   - In Xcode, add the **App Attest** capability to the Kairo target.
+6. Turn on App Check, so only the real Lumro app can use your Firebase project:
+   - In Xcode, add the **App Attest** capability to the Lumro target.
    - In the Firebase console → App Check, register the iOS app with **App Attest**, then turn on enforcement for Firestore, Storage, and Cloud Functions.
    - Debug builds and the simulator use App Check's debug provider. The first run prints a debug token in the Xcode console; add it under App Check → Manage debug tokens.
-7. In Google Cloud console → APIs & Services → Credentials, restrict the iOS API key from `GoogleService-Info.plist` to the bundle ID `com.mohamedhassan.Kairo`.
+7. In Google Cloud console → APIs & Services → Credentials, restrict the iOS API key from `GoogleService-Info.plist` to the bundle ID `com.mohamedhassan.Lumro`.
 8. For push notifications (nudges, misses, broken streaks), add the **Push Notifications** capability in Xcode and upload an APNs key in Firebase. Both need the paid Apple Developer Program.
 
 ## 3. Per-block app locking
 
 Locking apps uses Apple's Screen Time APIs. They need the **Family Controls** entitlement, which requires the paid Apple Developer Program ($99/year) and Apple's approval to ship on the App Store.
 
-1. In Xcode, select the Kairo target → Signing & Capabilities → + Capability → **Family Controls**.
+1. In Xcode, select the Lumro target → Signing & Capabilities → + Capability → **Family Controls**.
 2. Request distribution approval at https://developer.apple.com/contact/request/family-controls-distribution.
 
 Until then, the block editor shows "Turn on app locking" instead of the app picker.
 
-How it works: when you prove you've started a block, Kairo blocks every app except the ones you allowed. When the block ends, Kairo unlocks them. A planned improvement is a DeviceActivity monitor extension, so apps unlock exactly on time even if Kairo has been closed.
+How it works: when you prove you've started a block, Lumro blocks every app except the ones you allowed. When the block ends, Lumro unlocks them. A planned improvement is a DeviceActivity monitor extension, so apps unlock exactly on time even if Lumro has been closed.
+
+## 4. In-app purchases
+
+To test in Xcode, the shared scheme uses `Lumro.storekit`, so coin packs and Pro work in the simulator with fake purchases.
+
+For the real App Store:
+1. In App Store Connect, sign the **Paid Apps** agreement and add your bank and tax info.
+2. Create these products with exactly these IDs:
+
+| Product ID | Type | Price |
+|---|---|---|
+| `com.mohamedhassan.lumro.coins.small` | Consumable (500 coins) | $0.99 |
+| `com.mohamedhassan.lumro.coins.medium` | Consumable (3,000 coins) | $4.99 |
+| `com.mohamedhassan.lumro.coins.large` | Consumable (7,000 coins) | $9.99 |
+| `com.mohamedhassan.lumro.pro.monthly` | Auto-renewable, group "Lumro Pro" | $3.99/month |
+| `com.mohamedhassan.lumro.pro.yearly` | Auto-renewable, group "Lumro Pro" | $24.99/year |
+
+3. Add the privacy policy URL (`PRIVACY.md` on GitHub, or your own site) in App Store Connect.
+4. Consider Apple's Small Business Program: Apple takes 15% instead of 30%.
 
 ## Debug launch arguments (simulator only)
 
@@ -57,6 +76,9 @@ Debug builds accept these arguments:
 | `-skipOnboarding` | Skips the intro |
 | `-tab plan` / `groups` / `stats` | Opens on that tab |
 | `-silent` | Doesn't play the alarm sound |
+| `-tab lumro` | Opens the Lumro tab |
+| `-showReward` | Shows the coin celebration |
+| `-look look.crown` | Puts an outfit on the spirit |
 
 ## Security
 

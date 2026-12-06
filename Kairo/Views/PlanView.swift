@@ -76,12 +76,13 @@ struct PlanView: View {
                     .font(.subheadline.weight(.medium))
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+                    .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
                 ForEach(blocks) { BlockRow(block: $0, now: model.now) }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
+        .roomBackground()
     }
 
     private func lock() {
@@ -147,6 +148,7 @@ struct DayEditor: View {
             calendarSection
         }
         .listSectionSpacing(.compact)
+        .roomBackground()
         .contentMargins(.top, header == nil ? 16 : 0, for: .scrollContent)
         .toolbar {
             if emergency {
@@ -202,7 +204,7 @@ struct DayEditor: View {
                     }
                 }
                 if cal.denied {
-                    Text("Calendar access is off. Turn it on in Settings → Privacy & Security → Calendars → Kairo.")
+                    Text("Calendar access is off. Turn it on in Settings → Privacy & Security → Calendars → Lumro.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             } footer: {

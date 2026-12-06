@@ -61,7 +61,7 @@ struct BlockRow: View {
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
     }
 
     private func subtitle(_ s: BlockStatus) -> String {
@@ -79,12 +79,17 @@ struct BlockRow: View {
 struct StreakBadge: View {
     let days: Int
     var body: some View {
-        Label("\(days) \(days == 1 ? "day" : "days")", systemImage: "flame.fill")
+        HStack(spacing: 5) {
+            SpiritView(level: .flame, mood: days > 0 ? .happy : .sleepy,
+                       color: Appearance.spiritColor(Appearance.shared.color), size: 26, animated: false)
+                .frame(width: 18, height: 20)
+            Text("\(days) \(days == 1 ? "day" : "days")")
+        }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Capsule().fill(Color(.secondarySystemBackground)))
-            .foregroundStyle(days > 0 ? Color.orange : Color.secondary)
+            .background(Capsule().fill(Theme.card))
+            .foregroundStyle(days > 0 ? Color.primary : Color.secondary)
             .accessibilityLabel("\(days) day streak")
     }
 }
@@ -206,7 +211,7 @@ struct HeaderIcon: View {
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.primary)
             .frame(width: 34, height: 34)
-            .background(Circle().fill(Color(.secondarySystemBackground)))
+            .background(Circle().fill(Theme.card))
     }
 }
 

@@ -1,9 +1,14 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import SwiftData
 
 /// Pick a built-in alarm tone or import your own audio file.
 struct AlarmSoundView: View {
     @Environment(AppModel.self) private var model
+    @Environment(Store.self) private var store
+    @Environment(\.modelContext) private var context
+    @Query private var owned: [OwnedItem]
+    @State private var unlockError: String?
     @State private var tones = AlarmTones.shared
     @State private var importing = false
     @State private var working = false
@@ -26,13 +31,26 @@ struct AlarmSoundView: View {
             Section {
                 if tones.hasCustom {
                     Button { choose(.custom) } label: {
-                        row(tones.customName ?? "Your sound", "Plays on repeat inside Kairo", selected: tones.selected == .custom)
+                        row(tones.customName ?? "Your sound", "Plays on repeat inside Lumro", selected: tones.selected == .custom)
                     }
                     .buttonStyle(.plain)
                     .swipeActions {
                         Button("Remove", role: .destructive) { confirmRemove = true }
                     }
                 }
+                if !customUnlocked {
+                    Button {
+                        unlock()
+                    } label: {
+                        HStack {
+                            Label("Unlock your own sound", systemImage: "lock.open")
+                            Spacer()
+                            Image(systemName: "circle.hexagongrid.fill").foregroundStyle(.yellow)
+                            Text("\(Catalog.item(Catalog.customSoundID)?.price ?? 0)").monospacedDigit()
+                        }
+                    }
+                    if let unlockError { Text(unlockError).font(.footnote).foregroundStyle(.red) }
+                } else {
                 Button {
                     importing = true
                 } label: {
@@ -42,16 +60,18 @@ struct AlarmSoundView: View {
                     }
                 }
                 .disabled(working)
+                }
                 if let error {
                     Text(error).font(.footnote).foregroundStyle(.red)
                 }
             } header: {
                 Text("Your own sound")
             } footer: {
-                Text("Pick a song or sound from Files, like an MP3, M4A, or WAV. Inside Kairo it plays up to 2 minutes on repeat. System alarms and notifications use the first 30 seconds, because that's the most iOS allows.")
+                Text("Costs coins once, or comes with Pro. Pick a song or sound from Files, like an MP3, M4A, or WAV. Inside Lumro it plays up to 2 minutes on repeat. System alarms and notifications use the first 30 seconds, because that's the most iOS allows.")
             }
         }
         .navigationTitle("Alarm sound")
+        .roomBackground()
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio]) { result in
             switch result {
             case .success(let url): Task { await importFile(url) }
@@ -64,9 +84,22 @@ struct AlarmSoundView: View {
                 Task { await model.refreshSchedule() }
             }
         } message: {
-            Text("Kairo will go back to Beep.")
+            Text("Lumro will go back to Beep.")
         }
         .onDisappear { AlarmSound.shared.endPreview() }
+    }
+
+    private var customUnlocked: Bool { Wallet.owns(Catalog.customSoundID, owned: owned, pro: store.isPro) }
+
+    private func unlock() {
+        guard let item = Catalog.item(Catalog.customSoundID) else { return }
+        do {
+            try Wallet.buy(item, pro: store.isPro, in: context)
+            unlockError = nil
+            importing = true
+        } catch {
+            unlockError = error.localizedDescription + " Pro includes this."
+        }
     }
 
     private func row(_ title: String, _ detail: String, selected: Bool) -> some View {
