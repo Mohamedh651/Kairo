@@ -9,6 +9,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @AppStorage("onboarded") private var onboarded = false
     @State private var tab: Tab = .today
+    @State private var debugSound = false
 
     var body: some View {
         @Bindable var model = model
@@ -46,10 +47,18 @@ struct RootView: View {
             default: break
             }
             #endif
+            AlarmTones.shared.prepareBuiltIns()
+            #if DEBUG
+            if let path = DebugSeed.value("-importTone") {
+                try? await AlarmTones.shared.importCustom(from: URL(fileURLWithPath: path))
+            }
+            debugSound = DebugSeed.has("-showSound")
+            #endif
             model.attach(context)
             await Social.shared.start()
             await model.refreshSchedule()
         }
+        .sheet(isPresented: $debugSound) { NavigationStack { AlarmSoundView() } }
         .onChange(of: phase) { _, p in
             if p == .active { Task { await model.refreshSchedule() } }
         }

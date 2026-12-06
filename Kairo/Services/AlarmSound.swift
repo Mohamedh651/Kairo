@@ -11,10 +11,13 @@ final class AlarmSound {
 
     private let engine = AVAudioEngine()
     private var source: AVAudioSourceNode?
+    private let player = AVAudioPlayerNode()
+    private var playerAttached = false
     private let state = ToneState()
     private(set) var isArmed = false
     private(set) var isRinging = false
     private var volumeTimer: Timer?
+    private var previewTask: Task<Void, Never>?
 
     private init() {
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
@@ -44,11 +47,12 @@ final class AlarmSound {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-silent") { isRinging = true; return }
         #endif
+        previewTask?.cancel()
         isRinging = true
         isArmed = true
         configureSession(ringing: true)
-        state.setRinging(true)
         startEngine()
+        startTone(AlarmTones.shared.selected)
         maxVolume()
         volumeTimer?.invalidate()
         volumeTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
@@ -60,13 +64,68 @@ final class AlarmSound {
     func stopRinging() {
         guard isRinging else { return }
         isRinging = false
-        state.setRinging(false)
+        stopTone()
         volumeTimer?.invalidate()
         volumeTimer = nil
         configureSession(ringing: false)
     }
 
+    /// Plays a tone for a few seconds at the current volume.
+    func preview(_ tone: AlarmTone, seconds: Double = 4) {
+        guard !isRinging else { return }
+        previewTask?.cancel()
+        configureSession(ringing: true)
+        startEngine()
+        startTone(tone)
+        previewTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self.endPreview()
+        }
+    }
+
+    func endPreview() {
+        previewTask?.cancel()
+        previewTask = nil
+        guard !isRinging else { return }
+        stopTone()
+        if isArmed { configureSession(ringing: false) } else { engine.stop() }
+    }
+
     // MARK: private
+
+    private func startTone(_ tone: AlarmTone) {
+        stopTone()
+        if tone == .custom, let buffer = loadCustom() {
+            attachPlayer(format: buffer.format)
+            player.scheduleBuffer(buffer, at: nil, options: .loops)
+            player.play()
+        } else {
+            state.start(tone == .custom ? .beep : tone)
+        }
+    }
+
+    private func stopTone() {
+        state.stop()
+        if playerAttached { player.stop() }
+    }
+
+    private func loadCustom() -> AVAudioPCMBuffer? {
+        guard let file = try? AVAudioFile(forReading: AlarmTones.customFullURL),
+              let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: buf)) != nil else { return nil }
+        return buf
+    }
+
+    private func attachPlayer(format: AVAudioFormat) {
+        if !playerAttached {
+            engine.attach(player)
+            playerAttached = true
+        }
+        engine.disconnectNodeOutput(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+        if !engine.isRunning { try? engine.start() }
+    }
 
     private func configureSession(ringing: Bool) {
         let s = AVAudioSession.sharedInstance()
@@ -95,6 +154,7 @@ final class AlarmSound {
         guard isArmed else { return }
         configureSession(ringing: isRinging)
         if !engine.isRunning { try? engine.start() }
+        if isRinging && AlarmTones.shared.selected == .custom && playerAttached { player.play() }
     }
 
     fileprivate func maxVolume() {
@@ -113,34 +173,28 @@ final class AlarmSound {
     }
 }
 
-/// Audio-thread state: a two-tone beeping pattern, or silence.
+/// Audio-thread state: the chosen built-in tone, or silence.
 nonisolated final class ToneState: @unchecked Sendable {
     private let lock = NSLock()
-    private var ringing = false
-    private var phase: Double = 0
-    private var t: Double = 0
+    private var tone: AlarmTone?
+    private let synth = ToneSynth()
 
-    func setRinging(_ on: Bool) {
-        lock.lock(); ringing = on; lock.unlock()
+    func start(_ t: AlarmTone) {
+        lock.lock(); synth.reset(); tone = t; lock.unlock()
+    }
+
+    func stop() {
+        lock.lock(); tone = nil; lock.unlock()
     }
 
     func render(frames: Int, sampleRate: Double, buffers: UnsafeMutableAudioBufferListPointer) {
-        lock.lock(); let on = ringing; lock.unlock()
+        lock.lock(); defer { lock.unlock() }
         for buffer in buffers {
             guard let ptr = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
-            for i in 0..<frames {
-                var sample: Float = 0
-                if on {
-                    // 4 beeps per second for 1s, then 0.5s pause
-                    let cycle = t.truncatingRemainder(dividingBy: 1.5)
-                    let beepOn = cycle < 1.0 && cycle.truncatingRemainder(dividingBy: 0.25) < 0.15
-                    let freq = cycle.truncatingRemainder(dividingBy: 0.5) < 0.25 ? 1046.5 : 1318.5
-                    phase += 2 * .pi * freq / sampleRate
-                    if phase > 2 * .pi { phase -= 2 * .pi }
-                    sample = beepOn ? Float(sin(phase)) * 0.9 : 0
-                }
-                ptr[i] = sample
-                t += 1 / sampleRate
+            if let tone {
+                synth.render(tone: tone, frames: frames, sampleRate: sampleRate, into: ptr)
+            } else {
+                ptr.update(repeating: 0, count: frames)
             }
         }
     }

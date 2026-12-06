@@ -130,6 +130,15 @@ struct SettingsView: View {
             }
 
             Section {
+                NavigationLink { AlarmSoundView() } label: {
+                    LabeledContent {
+                        Text(AlarmTones.shared.selected == .custom
+                             ? (AlarmTones.shared.customName ?? "Your sound")
+                             : AlarmTones.shared.selected.name)
+                    } label: {
+                        Label("Alarm sound", systemImage: "music.note")
+                    }
+                }
                 Button(testing ? "Stop test" : "Test the alarm sound", systemImage: "speaker.wave.3") {
                     testing.toggle()
                     if testing { AlarmSound.shared.ring() } else { AlarmSound.shared.stopRinging(); model.updateArmState() }

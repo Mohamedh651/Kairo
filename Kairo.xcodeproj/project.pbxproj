@@ -244,20 +244,20 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		KA000000000000000000000B /* Build configuration list for PBXProject "Kairo" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				KA000000000000000000000C /* Debug */,
-				KA000000000000000000000D /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		KA0000000000000000000007 /* Build configuration list for PBXNativeTarget "Kairo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				KA000000000000000000000E /* Debug */,
 				KA000000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		KA000000000000000000000B /* Build configuration list for PBXProject "Kairo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				KA000000000000000000000C /* Debug */,
+				KA000000000000000000000D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

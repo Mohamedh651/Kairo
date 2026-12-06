@@ -82,7 +82,8 @@ enum AlarmScheduler {
             schedule: .fixed(date),
             attributes: attributes,
             stopIntent: AlarmStoppedIntent(blockID: blockID, title: title),
-            secondaryIntent: ProveItIntent(blockID: blockID)
+            secondaryIntent: ProveItIntent(blockID: blockID),
+            sound: AlarmTones.shared.alertSound
         )
         let alarmID = UUID()
         do {
@@ -110,7 +111,7 @@ enum AlarmScheduler {
             content.body = i == 0
                 ? "Open Kairo and show you've started."
                 : "The alarm keeps going until you prove you've started."
-            content.sound = .default
+            content.sound = AlarmTones.shared.notificationSound
             content.interruptionLevel = .timeSensitive
             content.userInfo = ["blockID": b.id.uuidString]
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: fire.timeIntervalSince(now), repeats: false)
