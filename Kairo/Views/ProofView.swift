@@ -57,6 +57,20 @@ struct ProofView: View {
                 .accessibilityLabel("Close")
             }
         }
+        #if DEBUG
+        // testing only: never in App Store builds
+        .overlay(alignment: .topLeading) {
+            Button("Skip (testing)") {
+                model.stopRinging()
+                AlarmScheduler.cancel(blockID: block.id)
+                block.end = .now
+                model.proofBlockID = nil
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.bordered)
+            .padding()
+        }
+        #endif
         .sheet(isPresented: $showCamera) {
             CameraPicker { img in Task { await verify(img) } }.ignoresSafeArea()
         }
