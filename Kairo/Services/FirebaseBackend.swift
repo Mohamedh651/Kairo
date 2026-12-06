@@ -1,0 +1,271 @@
+import Foundation
+
+#if canImport(FirebaseFirestore)
+import FirebaseCore
+import FirebaseAuth
+import FirebaseFirestore
+import FirebaseStorage
+import FirebaseMessaging
+
+/// Friends, groups, check-ins, and nudges on Firebase.
+///
+/// Firestore layout:
+///   users/{uid}                      name, code, friends[], fcmToken, streak
+///   users/{uid}/inbox/{id}           text, time        (Cloud Function pushes these)
+///   groups/{gid}                     name, code, members[], memberNames{}, streak
+///   groups/{gid}/blocks/{key}        title, start, end, day, createdBy
+///   groups/{gid}/checkins/{key_uid}  blockKey, title, start, uid, name, time, kind, missed, text?, photoURL?
+@MainActor
+final class FirebaseBackend: SocialBackend {
+    var onChange: (() -> Void)?
+    private(set) var me: Member?
+    private(set) var friends: [Member] = []
+    private(set) var groups: [KGroup] = []
+    private(set) var inbox: [String] = []
+    private var feeds: [String: [CheckIn]] = [:]
+    private var listeners: [ListenerRegistration] = []
+    private var feedListeners: [String: ListenerRegistration] = [:]
+
+    private lazy var db = Firestore.firestore()
+
+    static func makeIfConfigured() -> SocialBackend? {
+        guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else { return nil }
+        if FirebaseApp.app() == nil { FirebaseApp.configure() }
+        return FirebaseBackend()
+    }
+
+    // MARK: lifecycle
+
+    func start() async {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        await loadMe(uid: uid)
+        listen(uid: uid)
+        if let token = try? await Messaging.messaging().token() {
+            try? await db.collection("users").document(uid).setData(["fcmToken": token], merge: true)
+        }
+    }
+
+    func signIn(name: String) async throws {
+        guard !name.isEmpty else { throw SocialError.invalid }
+        let uid = try await Auth.auth().signInAnonymously().user.uid
+        let code = Self.makeCode()
+        try await db.collection("users").document(uid).setData([
+            "name": name, "code": code, "friends": [], "createdAt": FieldValue.serverTimestamp(),
+        ], merge: true)
+        await start()
+    }
+
+    private func loadMe(uid: String) async {
+        guard let doc = try? await db.collection("users").document(uid).getDocument(), let d = doc.data() else { return }
+        me = Member(id: uid, name: d["name"] as? String ?? "You", code: d["code"] as? String ?? "")
+        changed()
+    }
+
+    private func listen(uid: String) {
+        listeners.forEach { $0.remove() }
+        listeners = []
+
+        listeners.append(db.collection("users").document(uid).addSnapshotListener { [weak self] snap, _ in
+            let ids = snap?.data()?["friends"] as? [String] ?? []
+            Task { @MainActor in await self?.loadFriends(ids) }
+        })
+
+        listeners.append(db.collection("groups").whereField("members", arrayContains: uid)
+            .addSnapshotListener { [weak self] snap, _ in
+                let docs = snap?.documents ?? []
+                Task { @MainActor in self?.applyGroups(docs) }
+            })
+
+        listeners.append(db.collection("users").document(uid).collection("inbox")
+            .order(by: "time", descending: true).limit(to: 10)
+            .addSnapshotListener { [weak self] snap, _ in
+                let texts = snap?.documents.compactMap { $0.data()["text"] as? String } ?? []
+                Task { @MainActor in self?.inbox = texts; self?.changed() }
+            })
+    }
+
+    private func loadFriends(_ ids: [String]) async {
+        var list: [Member] = []
+        for id in ids {
+            if let d = try? await db.collection("users").document(id).getDocument().data() {
+                list.append(Member(id: id, name: d["name"] as? String ?? "Friend", code: d["code"] as? String ?? ""))
+            }
+        }
+        friends = list.sorted { $0.name < $1.name }
+        changed()
+    }
+
+    private func applyGroups(_ docs: [QueryDocumentSnapshot]) {
+        groups = docs.map { doc in
+            let d = doc.data()
+            return KGroup(id: doc.documentID,
+                          name: d["name"] as? String ?? "Group",
+                          code: d["code"] as? String ?? "",
+                          memberIDs: d["members"] as? [String] ?? [],
+                          memberNames: d["memberNames"] as? [String: String] ?? [:],
+                          streak: d["streak"] as? Int ?? 0)
+        }.sorted { $0.name < $1.name }
+
+        for g in groups where feedListeners[g.id] == nil {
+            let since = Calendar.current.date(byAdding: .day, value: -2, to: .now)!
+            feedListeners[g.id] = db.collection("groups").document(g.id).collection("checkins")
+                .whereField("start", isGreaterThan: Timestamp(date: since))
+                .addSnapshotListener { [weak self] snap, _ in
+                    let docs = snap?.documents ?? []
+                    Task { @MainActor in self?.applyFeed(groupID: g.id, docs) }
+                }
+        }
+        changed()
+    }
+
+    private func applyFeed(groupID: String, _ docs: [QueryDocumentSnapshot]) {
+        feeds[groupID] = docs.map { doc in
+            let d = doc.data()
+            return CheckIn(id: doc.documentID,
+                           blockKey: d["blockKey"] as? String ?? "",
+                           blockTitle: d["title"] as? String ?? "",
+                           blockStart: (d["start"] as? Timestamp)?.dateValue() ?? .distantPast,
+                           userID: d["uid"] as? String ?? "",
+                           name: d["name"] as? String ?? "",
+                           time: (d["time"] as? Timestamp)?.dateValue() ?? .now,
+                           kind: (d["kind"] as? String).flatMap(ProofKind.init),
+                           missed: d["missed"] as? Bool ?? false,
+                           sharedText: d["text"] as? String,
+                           sharedPhotoURL: (d["photoURL"] as? String).flatMap(URL.init))
+        }
+        changed()
+    }
+
+    func feed(for groupID: String) -> [CheckIn] { feeds[groupID] ?? [] }
+
+    // MARK: friends and groups
+
+    func addFriend(code: String) async throws {
+        guard let me else { throw SocialError.notSignedIn }
+        let snap = try await db.collection("users").whereField("code", isEqualTo: code).limit(to: 1).getDocuments()
+        guard let other = snap.documents.first, other.documentID != me.id else { throw SocialError.notFound }
+        try await db.collection("users").document(me.id).updateData(["friends": FieldValue.arrayUnion([other.documentID])])
+        try await db.collection("users").document(other.documentID).updateData(["friends": FieldValue.arrayUnion([me.id])])
+    }
+
+    func createGroup(name: String) async throws {
+        guard let me else { throw SocialError.notSignedIn }
+        guard !name.isEmpty else { throw SocialError.invalid }
+        try await db.collection("groups").addDocument(data: [
+            "name": name, "code": Self.makeCode(), "members": [me.id],
+            "memberNames": [me.id: me.name], "streak": 0, "createdAt": FieldValue.serverTimestamp(),
+        ])
+    }
+
+    func joinGroup(code: String) async throws {
+        guard let me else { throw SocialError.notSignedIn }
+        let snap = try await db.collection("groups").whereField("code", isEqualTo: code).limit(to: 1).getDocuments()
+        guard let g = snap.documents.first else { throw SocialError.notFound }
+        try await g.reference.updateData([
+            "members": FieldValue.arrayUnion([me.id]),
+            "memberNames.\(me.id)": me.name,
+        ])
+    }
+
+    func leaveGroup(_ id: String) async throws {
+        guard let me else { throw SocialError.notSignedIn }
+        try await db.collection("groups").document(id).updateData(["members": FieldValue.arrayRemove([me.id])])
+    }
+
+    // MARK: blocks and check-ins
+
+    func publishGroupBlock(_ b: RemoteBlock) async throws {
+        guard let me else { throw SocialError.notSignedIn }
+        try await db.collection("groups").document(b.groupID).collection("blocks").document(b.key).setData([
+            "title": b.title, "start": Timestamp(date: b.start), "end": Timestamp(date: b.end),
+            "day": Timestamp(date: Calendar.current.startOfDay(for: b.start)), "createdBy": me.id,
+        ])
+    }
+
+    func groupBlocks(for day: Date) async -> [RemoteBlock] {
+        let start = Calendar.current.startOfDay(for: day)
+        var out: [RemoteBlock] = []
+        for g in groups {
+            guard let snap = try? await db.collection("groups").document(g.id).collection("blocks")
+                .whereField("day", isEqualTo: Timestamp(date: start)).getDocuments() else { continue }
+            for doc in snap.documents {
+                let d = doc.data()
+                guard let s = (d["start"] as? Timestamp)?.dateValue(), let e = (d["end"] as? Timestamp)?.dateValue() else { continue }
+                out.append(RemoteBlock(key: doc.documentID, groupID: g.id, groupName: g.name,
+                                       title: d["title"] as? String ?? "Group block", start: s, end: e))
+            }
+        }
+        return out
+    }
+
+    func postCheckIn(block: Block, kind: ProofKind, share: Bool) async throws {
+        guard let me else { throw SocialError.notSignedIn }
+        var data: [String: Any] = [
+            "blockKey": block.remoteID ?? block.id.uuidString, "title": block.title,
+            "start": Timestamp(date: block.start), "uid": me.id, "name": me.name,
+            "time": Timestamp(date: block.completedAt ?? .now), "kind": kind.rawValue, "missed": false,
+        ]
+        if share {
+            if let text = block.proofText { data["text"] = text }
+            if let img = block.proofImage {
+                let ref = Storage.storage().reference().child("proofs/\(me.id)/\(block.id.uuidString).jpg")
+                _ = try await ref.putDataAsync(img)
+                data["photoURL"] = try await ref.downloadURL().absoluteString
+            }
+        }
+        if let gid = block.groupID {
+            let key = "\(block.remoteID ?? block.id.uuidString)_\(me.id)"
+            try await db.collection("groups").document(gid).collection("checkins").document(key).setData(data)
+        }
+        // friends see that you checked in
+        for f in friends {
+            try? await sendInbox(to: f.id, "\(me.name) started \(block.title).")
+        }
+    }
+
+    func reportMissed(block: Block) async {
+        guard let me, let gid = block.groupID else { return }
+        let key = "\(block.remoteID ?? block.id.uuidString)_\(me.id)"
+        try? await db.collection("groups").document(gid).collection("checkins").document(key).setData([
+            "blockKey": block.remoteID ?? block.id.uuidString, "title": block.title,
+            "start": Timestamp(date: block.start), "uid": me.id, "name": me.name,
+            "time": Timestamp(date: block.end), "missed": true,
+        ])
+    }
+
+    func reportStreakBroken(previous: Int) async {
+        guard let me else { return }
+        for f in friends {
+            try? await sendInbox(to: f.id, "\(me.name) broke a \(previous)-day streak.")
+        }
+    }
+
+    func nudge(userID: String, groupID: String, blockTitle: String) async throws {
+        guard let me else { throw SocialError.notSignedIn }
+        try await sendInbox(to: userID, "\(me.name) nudged you: \(blockTitle) has started.")
+    }
+
+    // MARK: helpers
+
+    private func sendInbox(to uid: String, _ text: String) async throws {
+        try await db.collection("users").document(uid).collection("inbox").addDocument(data: [
+            "text": text, "time": FieldValue.serverTimestamp(), "from": me?.id ?? "",
+        ])
+    }
+
+    private func changed() { onChange?() }
+
+    /// 6 characters without look-alikes (no 0/O, 1/I).
+    private static func makeCode() -> String {
+        let chars = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        return String((0..<6).map { _ in chars.randomElement()! })
+    }
+}
+
+#else
+/// Firebase isn't linked in this build, so social features stay off.
+@MainActor
+enum FirebaseBackend {
+    static func makeIfConfigured() -> SocialBackend? { nil }
+}
+#endif

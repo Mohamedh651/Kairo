@@ -1,0 +1,205 @@
+import SwiftUI
+import SwiftData
+import FamilyControls
+
+struct BlockEditorView: View {
+    let day: Date
+    let block: Block?
+    let requireFuture: Bool
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppLock.self) private var appLock
+    @Environment(Social.self) private var social
+
+    @State private var title = ""
+    @State private var start = Date()
+    @State private var end = Date()
+    @State private var proof: ProofKind = .photo
+    @State private var selection = FamilyActivitySelection()
+    @State private var lockApps = false
+    @State private var pickingApps = false
+    @State private var groupID: String?
+    @State private var error: String?
+    @State private var saving = false
+
+    private let suggestions = ["Study", "Homework", "Gym", "Deep work", "Read", "Clean room", "Practice", "Write"]
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("What will you do?", text: $title)
+                    .font(.title3.weight(.semibold))
+                    .submitLabel(.done)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(suggestions, id: \.self) { s in
+                            Button(s) { title = s }
+                                .font(.footnote.weight(.medium))
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .background(Capsule().fill(Color(.tertiarySystemFill)))
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 10, trailing: 16))
+            }
+
+            Section("Time") {
+                DatePicker("Starts", selection: $start, displayedComponents: .hourAndMinute)
+                DatePicker("Ends", selection: $end, displayedComponents: .hourAndMinute)
+                Text(durationText).font(.footnote).foregroundStyle(.secondary)
+            }
+
+            Section {
+                Picker("Proof", selection: $proof) {
+                    Label("Photo", systemImage: "camera").tag(ProofKind.photo)
+                    Label("Text", systemImage: "text.alignleft").tag(ProofKind.text)
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("How you'll prove you started")
+            } footer: {
+                Text(proof == .photo
+                     ? "Take a photo of what you're doing. After 3 photos that don't match, you can write instead."
+                     : "Write two sentences about how you're starting. Good for blocks that are hard to photograph.")
+            }
+
+            Section {
+                if appLock.isAuthorized {
+                    Toggle("Lock other apps", isOn: $lockApps)
+                    if lockApps {
+                        Button { pickingApps = true } label: {
+                            HStack {
+                                Text("Allowed apps")
+                                Spacer()
+                                Text(allowedSummary).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } else {
+                    Button("Turn on app locking", systemImage: "lock.shield") {
+                        Task { await appLock.requestAuthorization() }
+                    }
+                    if let e = appLock.lastError { Text(e).font(.footnote).foregroundStyle(.secondary) }
+                }
+            } header: {
+                Text("Apps")
+            } footer: {
+                if appLock.isAuthorized && lockApps {
+                    Text("Once you prove you've started, everything except your allowed apps is locked until the block ends.")
+                }
+            }
+
+            if social.isAvailable && !social.groups.isEmpty && (block == nil || block?.groupID == nil) {
+                Section {
+                    Picker("Do it with", selection: $groupID) {
+                        Text("Just me").tag(String?.none)
+                        ForEach(social.groups) { g in Text(g.name).tag(Optional(g.id)) }
+                    }
+                } footer: {
+                    if groupID != nil { Text("This block is added to everyone's plan. The group streak continues only if everyone proves it.") }
+                }
+            }
+
+            if let error {
+                Section { Text(error).foregroundStyle(.red) }
+            }
+
+            if let block {
+                Section {
+                    Button("Delete block", role: .destructive) {
+                        context.delete(block)
+                        try? context.save()
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .navigationTitle(block == nil ? "New block" : "Edit block")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { save() }.disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || saving)
+            }
+        }
+        .familyActivityPicker(isPresented: $pickingApps, selection: $selection)
+        .onAppear(perform: load)
+    }
+
+    private var durationText: String {
+        let (s, e) = resolvedTimes
+        let mins = Int(e.timeIntervalSince(s) / 60)
+        guard mins > 0 else { return "Ends must be after starts." }
+        return mins >= 60 ? "\(mins / 60) hr \(mins % 60 == 0 ? "" : "\(mins % 60) min")" : "\(mins) min"
+    }
+
+    private var allowedSummary: String {
+        let n = selection.applicationTokens.count + selection.categoryTokens.count + selection.webDomainTokens.count
+        return n == 0 ? "None" : "\(n)"
+    }
+
+    private var resolvedTimes: (Date, Date) {
+        let cal = Calendar.current
+        return (cal.moving(start, to: day), cal.moving(end, to: day))
+    }
+
+    private func load() {
+        if let b = block {
+            title = b.title
+            start = b.start
+            end = b.end
+            proof = b.preferredProof
+            lockApps = b.allowedAppsData != nil
+            selection = AppLock.decode(b.allowedAppsData)
+            groupID = b.groupID
+        } else {
+            // default: next round hour, 1 hour long
+            let cal = Calendar.current
+            let last = PlanStore.blocks(on: day, in: context).last?.end
+            let base = last ?? cal.date(bySettingHour: 9, minute: 0, second: 0, of: day)!
+            start = base
+            end = base.addingTimeInterval(3600)
+        }
+    }
+
+    private func save() {
+        let (s, e) = resolvedTimes
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard e > s else { error = "The block has to end after it starts."; return }
+        guard e.timeIntervalSince(s) >= 10 * 60 else { error = "Blocks need to be at least 10 minutes."; return }
+        if requireFuture && s <= .now { error = "During an emergency edit, blocks have to start later than now."; return }
+        if let clash = PlanStore.overlaps(s, e, excluding: block?.id, on: day, in: context) {
+            error = "This overlaps with \(clash.title) (\(clash.timeRange))."
+            return
+        }
+
+        let b: Block
+        if let block {
+            b = block
+            b.title = name
+            b.start = s
+            b.end = e
+            b.day = Calendar.current.startOfDay(for: s)
+            b.preferredProof = proof
+        } else {
+            b = Block(title: name, start: s, end: e, preferredProof: proof)
+            context.insert(b)
+        }
+        b.allowedAppsData = lockApps ? AppLock.encode(selection) : nil
+        _ = PlanStore.plan(for: day, in: context, create: true)
+
+        if let groupID, b.groupID == nil, let g = social.group(groupID) {
+            b.groupID = g.id
+            b.groupName = g.name
+            b.remoteID = b.id.uuidString
+            let remote = RemoteBlock(key: b.id.uuidString, groupID: g.id, groupName: g.name, title: name, start: s, end: e)
+            Task { try? await social.backend?.publishGroupBlock(remote) }
+        }
+        try? context.save()
+        if requireFuture { Task { await model.refreshSchedule() } }
+        dismiss()
+    }
+}

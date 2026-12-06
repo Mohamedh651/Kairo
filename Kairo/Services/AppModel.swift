@@ -1,0 +1,172 @@
+import Foundation
+import SwiftUI
+import SwiftData
+import UserNotifications
+
+/// Runs the clock: rings when a block starts, ends locks, tracks misses.
+@MainActor
+@Observable
+final class AppModel {
+    var now = Date()
+    var ringingBlockID: UUID?
+    var proofBlockID: UUID?
+
+    @ObservationIgnored private var context: ModelContext?
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var reportedMisses: Set<UUID> = []
+    @ObservationIgnored private var lastStreak = 0
+    @ObservationIgnored private var ticks = 0
+    @ObservationIgnored private var scheduling: Task<Void, Never>?
+
+    @ObservationIgnored @AppStorage("loudMode") var loudMode = true
+
+    func attach(_ context: ModelContext) {
+        guard self.context == nil else { return }
+        self.context = context
+        AlarmRouter.shared.provenCheck = { [weak self] id in
+            guard let ctx = self?.context else { return false }
+            return PlanStore.block(id: id, in: ctx)?.isDone ?? false
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated { self.tick() }
+        }
+        RunLoop.main.add(timer!, forMode: .common)
+        lastStreak = streak().current
+        tick()
+        Task { await refreshSchedule() }
+    }
+
+    /// Runs one reschedule at a time so alarms never double up.
+    func refreshSchedule() async {
+        let previous = scheduling
+        let task = Task { @MainActor in
+            await previous?.value
+            guard let context = self.context else { return }
+            await self.syncGroupBlocks()
+            await AlarmScheduler.rescheduleAll(in: context)
+            self.updateArmState()
+        }
+        scheduling = task
+        await task.value
+    }
+
+    func streak() -> StreakSummary {
+        guard let context else { return StreakSummary() }
+        return Streaks.summary(plans: PlanStore.allPlans(in: context), blocks: PlanStore.allBlocks(in: context), now: now)
+    }
+
+    // MARK: clock
+
+    func tick() {
+        now = Date()
+        guard let context else { return }
+
+        if let id = AlarmRouter.shared.requestedBlockID {
+            AlarmRouter.shared.requestedBlockID = nil
+            if let b = PlanStore.block(id: id, in: context), !b.isDone { proofBlockID = id }
+        }
+
+        let today = PlanStore.blocks(on: now, in: context)
+        let locked = PlanStore.plan(for: now, in: context)?.isLocked ?? false
+
+        // ring for the active, unproven block
+        if locked, let active = today.first(where: { $0.status(at: now) == .active }) {
+            if ringingBlockID != active.id {
+                ringingBlockID = active.id
+                proofBlockID = active.id
+                AlarmSound.shared.ring()
+            }
+        } else if ringingBlockID != nil {
+            stopRinging()
+        }
+
+        // release app locks when a proven block ends
+        for b in today where b.shieldActive && now >= b.end {
+            b.shieldActive = false
+            AppLock.shared.unlockAll()
+        }
+
+        // missed blocks
+        for b in today where b.status(at: now) == .missed && !reportedMisses.contains(b.id) {
+            reportedMisses.insert(b.id)
+            if b.isGroup { Task { await Social.shared.backend?.reportMissed(block: b) } }
+        }
+
+        // streak broken
+        ticks += 1
+        if ticks % 30 == 0 {
+            let s = streak()
+            if s.current == 0 && lastStreak > 0 {
+                let prev = lastStreak
+                Task { await Social.shared.backend?.reportStreakBroken(previous: prev) }
+            }
+            lastStreak = s.current
+            updateArmState()
+        }
+    }
+
+    func stopRinging() {
+        ringingBlockID = nil
+        AlarmSound.shared.stopRinging()
+        updateArmState()
+    }
+
+    /// Keeps the in-app alarm alive while a block is coming up today.
+    func updateArmState() {
+        guard let context else { return }
+        let upcoming = PlanStore.alarmableBlocks(in: context, now: now)
+            .contains { $0.start.timeIntervalSince(now) < 18 * 3600 }
+        if loudMode && upcoming { AlarmSound.shared.arm() } else { AlarmSound.shared.disarm() }
+    }
+
+    // MARK: proof
+
+    func complete(_ block: Block, kind: ProofKind, text: String?, image: Data?, share: Bool) {
+        block.completedAt = .now
+        block.proofKindRaw = kind.rawValue
+        block.proofText = text
+        block.proofImage = image
+        block.sharedProof = share
+        try? context?.save()
+
+        AlarmScheduler.cancel(blockID: block.id)
+        if ringingBlockID == block.id { stopRinging() }
+        proofBlockID = nil
+        AppLock.shared.lock(for: block)
+        scheduleEndNotice(block)
+        if block.isGroup || share || !Social.shared.friends.isEmpty {
+            Task { try? await Social.shared.backend?.postCheckIn(block: block, kind: kind, share: share) }
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    private func scheduleEndNotice(_ b: Block) {
+        guard b.shieldActive, b.end > .now else { return }
+        let c = UNMutableNotificationContent()
+        c.title = "\(b.title) is done"
+        c.body = "Nice work. Your apps are unlocked."
+        c.sound = .default
+        let t = UNTimeIntervalNotificationTrigger(timeInterval: b.end.timeIntervalSinceNow, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "kairo.end.\(b.id)", content: c, trigger: t))
+    }
+
+    // MARK: groups
+
+    /// Pulls shared group blocks into the local plan.
+    func syncGroupBlocks() async {
+        guard let context, let backend = Social.shared.backend else { return }
+        for day in [Calendar.current.startOfDay(for: .now), Calendar.current.tomorrow()] {
+            let remote = await backend.groupBlocks(for: day)
+            let local = PlanStore.blocks(on: day, in: context)
+            for r in remote where !local.contains(where: { $0.remoteID == r.key }) {
+                let b = Block(title: r.title, start: r.start, end: r.end)
+                b.groupID = r.groupID
+                b.groupName = r.groupName
+                b.remoteID = r.key
+                context.insert(b)
+                _ = PlanStore.plan(for: day, in: context, create: true)
+            }
+        }
+        try? context.save()
+    }
+}

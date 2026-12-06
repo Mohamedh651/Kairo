@@ -1,0 +1,20 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+
+# macOS
+.DS_Store
+
+# Local tooling
+.claude/
+
+# CLIP models are too big for git (text encoder is ~121 MB, over GitHub's 100 MB limit).
+# Run Scripts/download_models.sh to fetch them.
+Kairo/ML/Resources/*.mlpackage/
+
+# Firebase config is per-project and private
+GoogleService-Info.plist
+firebase/functions/node_modules/
