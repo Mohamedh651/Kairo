@@ -118,8 +118,8 @@ final class AlarmTones {
         try FileManager.default.createDirectory(at: Self.soundsDir, withIntermediateDirectories: true)
 
         try await Task.detached(priority: .userInitiated) {
-            // in-app: up to 10 minutes; system alarms: first 29 seconds (iOS limit is 30)
-            try Self.convert(source, to: full, maxSeconds: 600)
+            // in-app: up to 2 minutes (kept in memory while ringing); system alarms: 29s (iOS max is 30)
+            try Self.convert(source, to: full, maxSeconds: 120)
             try Self.convert(source, to: short, maxSeconds: 29)
         }.value
 

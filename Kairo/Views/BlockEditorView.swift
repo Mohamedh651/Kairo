@@ -6,6 +6,7 @@ struct BlockEditorView: View {
     let day: Date
     let block: Block?
     let requireFuture: Bool
+    var prefill: CalendarEvent? = nil
 
     @Environment(AppModel.self) private var model
     @Environment(\.modelContext) private var context
@@ -50,6 +51,11 @@ struct BlockEditorView: View {
                 DatePicker("Starts", selection: $start, displayedComponents: .hourAndMinute)
                 DatePicker("Ends", selection: $end, displayedComponents: .hourAndMinute)
                 Text(durationText).font(.footnote).foregroundStyle(.secondary)
+                if let clash = calendarClash {
+                    Label("Overlaps \(clash.title) on your calendar (\(Format.range(clash.start, clash.end)))",
+                          systemImage: "calendar.badge.exclamationmark")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
             }
 
             Section {
@@ -136,6 +142,12 @@ struct BlockEditorView: View {
         return mins >= 60 ? "\(mins / 60) hr \(mins % 60 == 0 ? "" : "\(mins % 60) min")" : "\(mins) min"
     }
 
+    private var calendarClash: CalendarEvent? {
+        let (s, e) = resolvedTimes
+        guard let c = CalendarSync.shared.conflict(start: s, end: e), c.id != prefill?.id else { return nil }
+        return c
+    }
+
     private var allowedSummary: String {
         let n = selection.applicationTokens.count + selection.categoryTokens.count + selection.webDomainTokens.count
         return n == 0 ? "None" : "\(n)"
@@ -155,6 +167,10 @@ struct BlockEditorView: View {
             lockApps = b.allowedAppsData != nil
             selection = AppLock.decode(b.allowedAppsData)
             groupID = b.groupID
+        } else if let prefill {
+            title = prefill.title
+            start = prefill.start
+            end = prefill.end
         } else {
             // default: next round hour, 1 hour long
             let cal = Calendar.current

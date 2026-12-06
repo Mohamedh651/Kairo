@@ -117,6 +117,8 @@ struct SettingsView: View {
                 Text("Keeps Kairo running in the background so the in-app alarm can ring loudly and turn the volume up. Don't swipe Kairo away from the app switcher. System alarms and notifications still work if you do.")
             }
 
+            CalendarSettingsSection()
+
             Section("Permissions") {
                 Button("Allow alarms and notifications", systemImage: "bell.badge") {
                     Task { await AlarmScheduler.requestPermissions(); await model.refreshSchedule() }
@@ -154,5 +156,42 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .onDisappear { if testing { AlarmSound.shared.stopRinging(); model.updateArmState() } }
+    }
+}
+
+struct CalendarSettingsSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var cal = CalendarSync.shared
+
+    var body: some View {
+        Section {
+            Toggle("Show my calendar while planning", isOn: binding(\.showEvents))
+            Toggle("Add my blocks to Calendar", isOn: binding(\.writeBlocks))
+            if cal.denied {
+                Text("Calendar access is off. Turn it on in Settings → Privacy & Security → Calendars → Kairo.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Calendar")
+        } footer: {
+            Text("Locked blocks show up in a \"Kairo\" calendar in the Calendar app, with a ✓ once you've proven them.")
+        }
+    }
+
+    private func binding(_ key: ReferenceWritableKeyPath<CalendarSync, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { cal.hasAccess && cal[keyPath: key] },
+            set: { on in
+                Task {
+                    if on && !cal.hasAccess {
+                        guard await cal.requestAccess() else { return }
+                    }
+                    cal[keyPath: key] = on
+                    if key == \.writeBlocks {
+                        if on { model.syncCalendar() } else { cal.removeKairoCalendar() }
+                    }
+                }
+            }
+        )
     }
 }

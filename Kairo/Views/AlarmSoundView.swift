@@ -26,7 +26,7 @@ struct AlarmSoundView: View {
             Section {
                 if tones.hasCustom {
                     Button { choose(.custom) } label: {
-                        row(tones.customName ?? "Your sound", "Plays in full inside Kairo", selected: tones.selected == .custom)
+                        row(tones.customName ?? "Your sound", "Plays on repeat inside Kairo", selected: tones.selected == .custom)
                     }
                     .buttonStyle(.plain)
                     .swipeActions {
@@ -48,7 +48,7 @@ struct AlarmSoundView: View {
             } header: {
                 Text("Your own sound")
             } footer: {
-                Text("Pick a song or sound from Files, like an MP3, M4A, or WAV. Inside Kairo it plays in full on repeat. System alarms and notifications use the first 30 seconds, because that's the most iOS allows.")
+                Text("Pick a song or sound from Files, like an MP3, M4A, or WAV. Inside Kairo it plays up to 2 minutes on repeat. System alarms and notifications use the first 30 seconds, because that's the most iOS allows.")
             }
         }
         .navigationTitle("Alarm sound")

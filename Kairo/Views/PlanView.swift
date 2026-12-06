@@ -104,6 +104,8 @@ struct DayEditor: View {
     @Query(sort: \Block.start) private var allBlocks: [Block]
     @State private var editing: Block?
     @State private var adding = false
+    @State private var importing: CalendarEvent?
+    @State private var cal = CalendarSync.shared
 
     private var blocks: [Block] { allBlocks.filter { $0.day == day } }
     private var yesterdayBlocks: [Block] {
@@ -142,6 +144,7 @@ struct DayEditor: View {
                     Button("Copy today's blocks", systemImage: "doc.on.doc") { copyToday() }
                 }
             }
+            calendarSection
         }
         .listSectionSpacing(.compact)
         .contentMargins(.top, header == nil ? 16 : 0, for: .scrollContent)
@@ -153,9 +156,63 @@ struct DayEditor: View {
         .sheet(isPresented: $adding) {
             NavigationStack { BlockEditorView(day: day, block: nil, requireFuture: emergency) }
         }
+        .sheet(item: $importing) { e in
+            NavigationStack { BlockEditorView(day: day, block: nil, requireFuture: emergency, prefill: e) }
+        }
         .sheet(item: $editing) { b in
             NavigationStack { BlockEditorView(day: day, block: b, requireFuture: emergency) }
         }
+    }
+
+    @ViewBuilder private var calendarSection: some View {
+        if cal.hasAccess && cal.showEvents {
+            let events = cal.events(on: day)
+            Section {
+                if events.isEmpty {
+                    Text("Nothing on your calendar.").font(.subheadline).foregroundStyle(.secondary)
+                }
+                ForEach(events) { e in
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 2).fill(e.color).frame(width: 4, height: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(e.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Text(e.allDay ? "All day · \(e.calendarName)" : "\(Format.range(e.start, e.end)) · \(e.calendarName)")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        if !e.allDay && !alreadyPlanned(e) && (!emergency || e.start > model.now) {
+                            Button { importing = e } label: {
+                                Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(.primary)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Add \(e.title) as a block")
+                        }
+                    }
+                }
+            } header: {
+                Text("Your calendar")
+            } footer: {
+                Text("Plan around these, or tap + to turn one into a block.")
+            }
+        } else if !emergency {
+            Section {
+                Button("Show my calendar here", systemImage: "calendar") {
+                    Task {
+                        if await cal.requestAccess() { cal.showEvents = true }
+                    }
+                }
+                if cal.denied {
+                    Text("Calendar access is off. Turn it on in Settings → Privacy & Security → Calendars → Kairo.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text("See classes and plans from the Calendar app while you plan, so blocks don't clash.")
+            }
+        }
+    }
+
+    private func alreadyPlanned(_ e: CalendarEvent) -> Bool {
+        blocks.contains { $0.start < e.end && e.start < $0.end }
     }
 
     private func row(_ b: Block) -> some View {

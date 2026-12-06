@@ -44,6 +44,7 @@ final class AppModel {
             guard let context = self.context else { return }
             await self.syncGroupBlocks()
             await AlarmScheduler.rescheduleAll(in: context)
+            self.syncCalendar()
             self.updateArmState()
         }
         scheduling = task
@@ -63,7 +64,11 @@ final class AppModel {
 
         if let id = AlarmRouter.shared.requestedBlockID {
             AlarmRouter.shared.requestedBlockID = nil
-            if let b = PlanStore.block(id: id, in: context), !b.isDone { proofBlockID = id }
+            // only open proof for a live block, or one starting within 15 min
+            if let b = PlanStore.block(id: id, in: context), !b.isDone,
+               b.status(at: now) == .active || (b.status(at: now) == .upcoming && b.start.timeIntervalSince(now) <= 15 * 60) {
+                proofBlockID = id
+            }
         }
 
         let today = PlanStore.blocks(on: now, in: context)
@@ -105,6 +110,17 @@ final class AppModel {
         }
     }
 
+    /// Mirrors locked blocks for today and tomorrow into the Kairo calendar.
+    func syncCalendar() {
+        guard let context else { return }
+        let days = [Calendar.current.startOfDay(for: .now), Calendar.current.tomorrow()]
+        let blocks = days.flatMap { day -> [Block] in
+            guard PlanStore.plan(for: day, in: context)?.isLocked == true else { return [] }
+            return PlanStore.blocks(on: day, in: context)
+        }
+        CalendarSync.shared.syncOut(blocks)
+    }
+
     func stopRinging() {
         ringingBlockID = nil
         AlarmSound.shared.stopRinging()
@@ -134,6 +150,7 @@ final class AppModel {
         proofBlockID = nil
         AppLock.shared.lock(for: block)
         scheduleEndNotice(block)
+        syncCalendar()
         if block.isGroup || share || !Social.shared.friends.isEmpty {
             Task { try? await Social.shared.backend?.postCheckIn(block: block, kind: kind, share: share) }
         }
@@ -159,6 +176,9 @@ final class AppModel {
             let remote = await backend.groupBlocks(for: day)
             let local = PlanStore.blocks(on: day, in: context)
             for r in remote where !local.contains(where: { $0.remoteID == r.key }) {
+                // ignore malformed blocks: wrong day, backwards, or over 12 hours
+                guard Calendar.current.isDate(r.start, inSameDayAs: day), r.end > r.start,
+                      r.end.timeIntervalSince(r.start) <= 12 * 3600 else { continue }
                 let b = Block(title: r.title, start: r.start, end: r.end)
                 b.groupID = r.groupID
                 b.groupName = r.groupName

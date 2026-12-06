@@ -2,8 +2,21 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.mohamedhassan.Kairo</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>kairo</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Kairo rings an alarm when each block you planned starts, even on silent.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Kairo shows your calendar while you plan tomorrow, and can add your blocks to a Kairo calendar.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of what you're doing to prove you've started your block.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -53,12 +53,20 @@ struct RootView: View {
                 try? await AlarmTones.shared.importCustom(from: URL(fileURLWithPath: path))
             }
             debugSound = DebugSeed.has("-showSound")
+            await DebugSeed.seedCalendar()
             #endif
             model.attach(context)
             await Social.shared.start()
             await model.refreshSchedule()
         }
         .sheet(isPresented: $debugSound) { NavigationStack { AlarmSoundView() } }
+        .onOpenURL { url in
+            // kairo://block/<id> from the Calendar app
+            if url.host == "block", let id = UUID(uuidString: url.lastPathComponent) {
+                AlarmRouter.shared.open(blockID: id)
+                tab = .today
+            }
+        }
         .onChange(of: phase) { _, p in
             if p == .active { Task { await model.refreshSchedule() } }
         }

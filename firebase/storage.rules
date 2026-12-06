@@ -1,10 +1,17 @@
 rules_version = '2';
+
+// Proof photos. Only the owner can upload, only JPEGs under 3 MB, at an
+// unguessable path. Others can't list or read them directly; group members see
+// a shared photo only through the download link stored in that group's
+// check-in, which Firestore rules let only members read.
 service firebase.storage {
   match /b/{bucket}/o {
     match /proofs/{uid}/{file} {
-      allow read: if request.auth != null;
       allow write: if request.auth != null && request.auth.uid == uid
-        && request.resource.size < 3 * 1024 * 1024;
+        && request.resource.size < 3 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
   }
 }

@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import SwiftData
+import EventKit
 
 /// Simulator-only demo data, turned on with launch arguments. Not in release builds.
 @MainActor
@@ -64,6 +65,25 @@ enum DebugSeed {
             context.insert(Block(title: t, start: s, end: s.addingTimeInterval(t == "Deep work" ? 5400 : 3600)))
         }
         try? context.save()
+    }
+
+    /// Adds two events to the simulator's calendar for tomorrow.
+    static func seedCalendar() async {
+        guard has("-seedCalendar") else { return }
+        let store = EKEventStore()
+        guard (try? await store.requestFullAccessToEvents()) == true, let cal = store.defaultCalendarForNewEvents else { return }
+        let tm = Calendar.current.tomorrow()
+        for (h, m, len, t) in [(9, 0, 75, "CSC341 lecture"), (13, 0, 60, "Lunch with Ali")] {
+            let e = EKEvent(eventStore: store)
+            e.calendar = cal
+            e.title = t
+            e.startDate = Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: tm)!
+            e.endDate = e.startDate.addingTimeInterval(Double(len) * 60)
+            try? store.save(e, span: .thisEvent, commit: true)
+        }
+        CalendarSync.shared.showEvents = true
+        CalendarSync.shared.writeBlocks = true
+        await CalendarSync.shared.requestAccess()
     }
 }
 #endif

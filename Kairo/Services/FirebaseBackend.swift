@@ -6,12 +6,29 @@ import FirebaseAuth
 import FirebaseFirestore
 import FirebaseStorage
 import FirebaseMessaging
+import FirebaseFunctions
+#if canImport(FirebaseAppCheck)
+import FirebaseAppCheck
+
+/// Proves requests come from the real Kairo app (App Attest), so the Firebase
+/// project can't be used by scripts that copied its config.
+final class KairoAppCheckFactory: NSObject, AppCheckProviderFactory {
+    func createProvider(with app: FirebaseApp) -> AppCheckProvider? {
+        #if targetEnvironment(simulator) || DEBUG
+        return AppCheckDebugProvider(app: app)
+        #else
+        return AppAttestProvider(app: app)
+        #endif
+    }
+}
+#endif
 
 /// Friends, groups, check-ins, and nudges on Firebase.
 ///
 /// Firestore layout:
-///   users/{uid}                      name, code, friends[], fcmToken, streak
-///   users/{uid}/inbox/{id}           text, time        (Cloud Function pushes these)
+///   users/{uid}                      name, code, friends[]   (only you and friends can read)
+///   users/{uid}/private/push         fcmToken                (only you)
+///   users/{uid}/inbox/{id}           text, time, from        (Cloud Function pushes these)
 ///   groups/{gid}                     name, code, members[], memberNames{}, streak
 ///   groups/{gid}/blocks/{key}        title, start, end, day, createdBy
 ///   groups/{gid}/checkins/{key_uid}  blockKey, title, start, uid, name, time, kind, missed, text?, photoURL?
@@ -27,10 +44,16 @@ final class FirebaseBackend: SocialBackend {
     private var feedListeners: [String: ListenerRegistration] = [:]
 
     private lazy var db = Firestore.firestore()
+    private lazy var functions = Functions.functions()
 
     static func makeIfConfigured() -> SocialBackend? {
         guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else { return nil }
-        if FirebaseApp.app() == nil { FirebaseApp.configure() }
+        if FirebaseApp.app() == nil {
+            #if canImport(FirebaseAppCheck)
+            AppCheck.setAppCheckProviderFactory(KairoAppCheckFactory())
+            #endif
+            FirebaseApp.configure()
+        }
         return FirebaseBackend()
     }
 
@@ -41,17 +64,23 @@ final class FirebaseBackend: SocialBackend {
         await loadMe(uid: uid)
         listen(uid: uid)
         if let token = try? await Messaging.messaging().token() {
-            try? await db.collection("users").document(uid).setData(["fcmToken": token], merge: true)
+            try? await db.collection("users").document(uid).collection("private").document("push")
+                .setData(["fcmToken": token], merge: true)
         }
     }
 
     func signIn(name: String) async throws {
-        guard !name.isEmpty else { throw SocialError.invalid }
+        let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !clean.isEmpty else { throw SocialError.invalid }
         let uid = try await Auth.auth().signInAnonymously().user.uid
-        let code = Self.makeCode()
-        try await db.collection("users").document(uid).setData([
-            "name": name, "code": code, "friends": [], "createdAt": FieldValue.serverTimestamp(),
-        ], merge: true)
+        let ref = db.collection("users").document(uid)
+        if (try? await ref.getDocument())?.exists == true {
+            try await ref.updateData(["name": clean])
+        } else {
+            try await ref.setData([
+                "name": clean, "code": Self.makeCode(), "friends": [], "createdAt": FieldValue.serverTimestamp(),
+            ])
+        }
         await start()
     }
 
@@ -131,7 +160,8 @@ final class FirebaseBackend: SocialBackend {
                            kind: (d["kind"] as? String).flatMap(ProofKind.init),
                            missed: d["missed"] as? Bool ?? false,
                            sharedText: d["text"] as? String,
-                           sharedPhotoURL: (d["photoURL"] as? String).flatMap(URL.init))
+                           sharedPhotoURL: (d["photoURL"] as? String).flatMap(URL.init)
+                               .flatMap { $0.scheme == "https" && $0.host == "firebasestorage.googleapis.com" ? $0 : nil })
         }
         changed()
     }
@@ -141,30 +171,23 @@ final class FirebaseBackend: SocialBackend {
     // MARK: friends and groups
 
     func addFriend(code: String) async throws {
-        guard let me else { throw SocialError.notSignedIn }
-        let snap = try await db.collection("users").whereField("code", isEqualTo: code).limit(to: 1).getDocuments()
-        guard let other = snap.documents.first, other.documentID != me.id else { throw SocialError.notFound }
-        try await db.collection("users").document(me.id).updateData(["friends": FieldValue.arrayUnion([other.documentID])])
-        try await db.collection("users").document(other.documentID).updateData(["friends": FieldValue.arrayUnion([me.id])])
+        guard me != nil else { throw SocialError.notSignedIn }
+        try await callServer("addFriend", ["code": code])
     }
 
     func createGroup(name: String) async throws {
         guard let me else { throw SocialError.notSignedIn }
-        guard !name.isEmpty else { throw SocialError.invalid }
+        let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard !clean.isEmpty else { throw SocialError.invalid }
         try await db.collection("groups").addDocument(data: [
-            "name": name, "code": Self.makeCode(), "members": [me.id],
+            "name": clean, "code": Self.makeCode(), "members": [me.id],
             "memberNames": [me.id: me.name], "streak": 0, "createdAt": FieldValue.serverTimestamp(),
         ])
     }
 
     func joinGroup(code: String) async throws {
-        guard let me else { throw SocialError.notSignedIn }
-        let snap = try await db.collection("groups").whereField("code", isEqualTo: code).limit(to: 1).getDocuments()
-        guard let g = snap.documents.first else { throw SocialError.notFound }
-        try await g.reference.updateData([
-            "members": FieldValue.arrayUnion([me.id]),
-            "memberNames.\(me.id)": me.name,
-        ])
+        guard me != nil else { throw SocialError.notSignedIn }
+        try await callServer("joinGroup", ["code": code])
     }
 
     func leaveGroup(_ id: String) async throws {
@@ -206,10 +229,12 @@ final class FirebaseBackend: SocialBackend {
             "time": Timestamp(date: block.completedAt ?? .now), "kind": kind.rawValue, "missed": false,
         ]
         if share {
-            if let text = block.proofText { data["text"] = text }
+            if let text = block.proofText { data["text"] = String(text.prefix(1000)) }
             if let img = block.proofImage {
                 let ref = Storage.storage().reference().child("proofs/\(me.id)/\(block.id.uuidString).jpg")
-                _ = try await ref.putDataAsync(img)
+                let meta = StorageMetadata()
+                meta.contentType = "image/jpeg"
+                _ = try await ref.putDataAsync(img, metadata: meta)
                 data["photoURL"] = try await ref.downloadURL().absoluteString
             }
         }
@@ -241,16 +266,30 @@ final class FirebaseBackend: SocialBackend {
     }
 
     func nudge(userID: String, groupID: String, blockTitle: String) async throws {
-        guard let me else { throw SocialError.notSignedIn }
-        try await sendInbox(to: userID, "\(me.name) nudged you: \(blockTitle) has started.")
+        guard me != nil else { throw SocialError.notSignedIn }
+        try await callServer("nudge", ["userID": userID, "groupID": groupID, "blockTitle": String(blockTitle.prefix(80))])
     }
 
     // MARK: helpers
 
     private func sendInbox(to uid: String, _ text: String) async throws {
         try await db.collection("users").document(uid).collection("inbox").addDocument(data: [
-            "text": text, "time": FieldValue.serverTimestamp(), "from": me?.id ?? "",
+            "text": String(text.prefix(200)), "time": FieldValue.serverTimestamp(), "from": me?.id ?? "",
         ])
+    }
+
+    /// Calls a Cloud Function; its error message is shown to the user.
+    private func callServer(_ name: String, _ data: [String: Any]) async throws {
+        do {
+            _ = try await functions.httpsCallable(name).call(data)
+        } catch let error as NSError where error.domain == FunctionsErrorDomain {
+            throw ServerError(message: error.localizedDescription)
+        }
+    }
+
+    private struct ServerError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
     }
 
     private func changed() { onChange?() }
