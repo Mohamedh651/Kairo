@@ -1,6 +1,17 @@
-# Lumro
+# Lumro (Kairo)
 
-Plan tonight. Show up tomorrow.
+**Plan tonight. Show up tomorrow.** An iPhone app for people who procrastinate, built with SwiftUI and a Firebase backend. The project started as Kairo, so the repo and Xcode project keep that name.
+
+<p align="center"><img src="docs/screenshots.png" alt="Three Lumro screens: planning tomorrow's blocks, today's progress, and the Lumro spirit with its shop" width="820"></p>
+<p align="center"><sub>Screens show demo data.</sub></p>
+
+## Engineering highlights
+
+- **Backend API:** 7 callable Cloud Functions (Node.js) for friends, groups, nudges, blocking, reports, and account deletion. Each one checks that the user is signed in, and the friend, group-join, and report endpoints are rate-limited with Firestore transactions. See [`firebase/functions/index.js`](firebase/functions/index.js).
+- **Real-time groups:** Firestore listeners keep friends' check-ins in sync, and database triggers send push notifications and update group streaks.
+- **On-device photo check:** Apple's Vision framework classifies each proof photo on the phone. See [`ProofVerifier.swift`](Kairo/Services/ProofVerifier.swift).
+- **Layered alarms:** AlarmKit, an in-app alarm, and a notification chain cover for each other. See [`AlarmScheduler.swift`](Kairo/Services/AlarmScheduler.swift).
+- **System integrations:** StoreKit in-app purchases, Screen Time app locking, and calendar sync.
 
 Lumro is an iPhone app for people who procrastinate. Each evening you plan only the next day. Every block you plan starts with an alarm that keeps ringing until you prove you've started, and your friends can see whether you showed up.
 
@@ -46,9 +57,9 @@ If a block ends with no proof, it's marked missed, the streak breaks, and friend
 ```
 Kairo/
   Model/       Block, DayPlan, proof rules
-  Services/    alarms, sounds, photo check, streaks, calendar, store, app lock, social (off in 1.0)
+  Services/    alarms, sounds, photo check, streaks, calendar, store, app lock, social
   Views/       Today, Plan, block editor, proof screen, groups, stats, onboarding
-firebase/      Firestore and Storage rules, Cloud Functions for pushes and group streaks
+firebase/      Firestore and Storage rules, Cloud Functions (API endpoints, pushes, group streaks)
 ```
 
 ## Running it
