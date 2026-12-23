@@ -14,7 +14,8 @@ final class Store {
         static let coinsLarge = "com.mohamedhassan.lumro.coins.large"
         static let proMonthly = "com.mohamedhassan.lumro.pro.monthly"
         static let proYearly = "com.mohamedhassan.lumro.pro.yearly"
-        static let all = [coinsSmall, coinsMedium, coinsLarge, proMonthly, proYearly]
+        static let proLifetime = "com.mohamedhassan.lumro.pro.lifetime"
+        static let all = [coinsSmall, coinsMedium, coinsLarge, proMonthly, proYearly, proLifetime]
     }
 
     /// Coins each pack gives.
@@ -30,6 +31,15 @@ final class Store {
 
     var coinPacks: [Product] { products.filter { Self.coinAmounts[$0.id] != nil }.sorted { $0.price < $1.price } }
     var proPlans: [Product] { products.filter { $0.type == .autoRenewable }.sorted { $0.price < $1.price } }
+    var proMonthly: Product? { products.first { $0.id == ID.proMonthly } }
+    var proYearly: Product? { products.first { $0.id == ID.proYearly } }
+    var proLifetime: Product? { products.first { $0.id == ID.proLifetime } }
+
+    /// Whether this Apple Account can still get the yearly plan's free trial.
+    func trialAvailable() async -> Bool {
+        guard let sub = proYearly?.subscription, sub.introductoryOffer?.paymentMode == .freeTrial else { return false }
+        return await sub.isEligibleForIntroOffer
+    }
 
     func start(_ context: ModelContext) async {
         guard self.context == nil else { return }
@@ -96,7 +106,8 @@ final class Store {
     private func refreshEntitlements() async {
         var pro = false
         for await result in Transaction.currentEntitlements {
-            if case .verified(let tx) = result, tx.productType == .autoRenewable, tx.revocationDate == nil {
+            if case .verified(let tx) = result, tx.revocationDate == nil,
+               tx.productType == .autoRenewable || tx.productID == ID.proLifetime {
                 pro = true
             }
         }

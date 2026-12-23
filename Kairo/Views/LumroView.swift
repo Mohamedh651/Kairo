@@ -340,12 +340,17 @@ struct CoinStoreView: View {
 struct ProView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var choice: Plan = .yearly
+    @State private var trial = false
+    @State private var buying = false
+
+    enum Plan { case yearly, monthly, lifetime }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    SpiritStage(level: .star, mood: .happy, height: 200)
+                    SpiritStage(level: .star, mood: .happy, height: 180)
                     Text("Lumro Pro").font(.largeTitle.bold())
                     VStack(alignment: .leading, spacing: 12) {
                         perk("circle.hexagongrid.fill", "1.5x coins every time you show up")
@@ -357,27 +362,35 @@ struct ProView: View {
                     }
                     if store.isPro {
                         Label("You're Pro. Thank you.", systemImage: "checkmark.seal.fill").font(.headline)
-                    } else {
-                        ForEach(store.proPlans) { p in
-                            Button { Task { await store.buy(p) } } label: {
-                                HStack {
-                                    Text(p.displayName).font(.headline)
-                                    Spacer()
-                                    Text(price(p)).font(.headline)
-                                }
+                    } else if let yearly = store.proYearly {
+                        VStack(spacing: 10) {
+                            planRow(.yearly, title: "Yearly", price: "\(yearly.displayPrice) / year",
+                                    detail: perMonth(yearly).map { "\($0) / month, billed yearly" },
+                                    badge: savings.map { "Save \($0)%" } ?? "Best value")
+                            if let m = store.proMonthly {
+                                planRow(.monthly, title: "Monthly", price: "\(m.displayPrice) / month", detail: nil, badge: nil)
+                            }
+                            if let l = store.proLifetime {
+                                planRow(.lifetime, title: "Lifetime", price: l.displayPrice, detail: "Pay once, Pro forever", badge: nil)
+                            }
+                        }
+                        Button { Task { await buy() } } label: {
+                            Text(buttonTitle)
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
                                 .padding(16)
                                 .background(RoundedRectangle(cornerRadius: 16).fill(Color(.label)))
                                 .foregroundStyle(Color(.systemBackground))
-                            }
-                            .buttonStyle(.plain)
                         }
-                        if store.proPlans.isEmpty {
-                            Text(store.loading ? "Loading…" : "Pro isn't available right now.").foregroundStyle(.secondary)
-                        }
+                        .buttonStyle(.plain)
+                        .disabled(buying)
+                        Text(fineLine).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    } else {
+                        Text(store.loading ? "Loading…" : "Pro isn't available right now.").foregroundStyle(.secondary)
                     }
                     if let m = store.message { Text(m).font(.footnote) }
                     Button("Restore purchases") { Task { await store.restore() } }.font(.subheadline)
-                    Text("Pro renews automatically until you cancel. Cancel anytime in Settings → Apple Account → Subscriptions, at least 24 hours before the period ends. Payment is charged to your Apple Account.")
+                    Text("Yearly and Monthly renew automatically until you cancel. Cancel anytime in Settings → Apple Account → Subscriptions, at least 24 hours before the period ends. If you start a free trial, cancel at least 24 hours before it ends to avoid being charged. Payment is charged to your Apple Account. Lifetime is a one-time purchase.")
                         .font(.caption).foregroundStyle(.secondary)
                     HStack(spacing: 16) {
                         Link("Terms of Use", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
@@ -388,16 +401,84 @@ struct ProView: View {
                 .padding(20)
             }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task { trial = await store.trialAvailable() }
         }
+    }
+
+    private func planRow(_ plan: Plan, title: String, price: String, detail: String?, badge: String?) -> some View {
+        let on = choice == plan
+        return Button { choice = plan } label: {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(title).font(.headline)
+                        if let badge {
+                            Text(badge).font(.caption2.weight(.bold))
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(Capsule().fill(Color(.label)))
+                                .foregroundStyle(Color(.systemBackground))
+                        }
+                    }
+                    if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+                    if plan == .yearly && trial { Text("7 days free, then \(price)").font(.footnote).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                Text(price).font(.subheadline.weight(.semibold))
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Color(.label) : .clear, lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var selected: Product? {
+        switch choice {
+        case .yearly: store.proYearly
+        case .monthly: store.proMonthly
+        case .lifetime: store.proLifetime
+        }
+    }
+
+    private var buttonTitle: String {
+        switch choice {
+        case .yearly: trial ? "Start 7-day free trial" : "Get Pro yearly"
+        case .monthly: "Get Pro monthly"
+        case .lifetime: "Buy Pro forever"
+        }
+    }
+
+    private var fineLine: String {
+        switch choice {
+        case .yearly:
+            let p = store.proYearly?.displayPrice ?? ""
+            return trial ? "Free for 7 days, then \(p) a year. Cancel anytime." : "\(p) a year. Cancel anytime."
+        case .monthly: return "\(store.proMonthly?.displayPrice ?? "") a month. Cancel anytime."
+        case .lifetime: return "One payment. No subscription."
+        }
+    }
+
+    /// How much cheaper yearly is than 12 months of monthly, as a whole percent.
+    private var savings: Int? {
+        guard let y = store.proYearly?.price, let m = store.proMonthly?.price, m > 0 else { return nil }
+        let pct = (1 - NSDecimalNumber(decimal: y).doubleValue / (NSDecimalNumber(decimal: m).doubleValue * 12)) * 100
+        return pct >= 1 ? Int(pct.rounded()) : nil
+    }
+
+    private func perMonth(_ p: Product) -> String? {
+        (p.price / 12).formatted(p.priceFormatStyle)
+    }
+
+    private func buy() async {
+        guard let p = selected else { return }
+        buying = true
+        await store.buy(p)
+        buying = false
     }
 
     private func perk(_ icon: String, _ text: String) -> some View {
         Label { Text(text) } icon: { Image(systemName: icon).frame(width: 24) }
-    }
-
-    private func price(_ p: Product) -> String {
-        guard let period = p.subscription?.subscriptionPeriod else { return p.displayPrice }
-        return "\(p.displayPrice) / \(period.unit == .year ? "year" : "month")"
     }
 }
 

@@ -59,6 +59,9 @@ For the real App Store:
 | `com.mohamedhassan.lumro.coins.large` | Consumable (7,000 coins) | $9.99 |
 | `com.mohamedhassan.lumro.pro.monthly` | Auto-renewable, group "Lumro Pro" | $3.99/month |
 | `com.mohamedhassan.lumro.pro.yearly` | Auto-renewable, group "Lumro Pro" | $24.99/year |
+| `com.mohamedhassan.lumro.pro.lifetime` | Non-consumable | $49.99 |
+
+   On the yearly plan, add an introductory offer: **Free trial, 1 week**, for new subscribers.
 
 3. Add the privacy policy URL (`PRIVACY.md` on GitHub, or your own site) in App Store Connect.
 4. Consider Apple's Small Business Program: Apple takes 15% instead of 30%.
